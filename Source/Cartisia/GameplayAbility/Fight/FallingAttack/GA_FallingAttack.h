@@ -25,6 +25,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "AnimMontage")
 	TObjectPtr<UAnimMontage>EndAnimMontage;
 	
+	//移除GE
+	UPROPERTY(EditDefaultsOnly, Category = "GameplayEffect")
+	TSubclassOf<UGameplayEffect> EffectClass;
+	
 	//下落速度
 	UPROPERTY(EditDefaultsOnly, Category = "Gravity")
 	float FallingVelocity= 4.f;
@@ -40,9 +44,15 @@ public:
 	UFUNCTION()
 	void EndAttack();
 	
+	// 循环蒙太奇被中断时调用：只有"空中被别的技能顶掉"才结束能力，
+	// 落地阶段的覆盖交给落地蒙太奇收尾
+	UFUNCTION()
+	void OnLoopMontageInterrupted();
+	
 	UFUNCTION()
 	void EndAnimMontageAttack();
 	
+	UPROPERTY(EditDefaultsOnly, Category = "AbilityTag")
 	FGameplayTag Data_FallingTag= FGameplayTag::RequestGameplayTag(FName("Data.Airborne.Falling"));
 	
 	UFUNCTION()

@@ -6,19 +6,29 @@
 #include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "AN_WeaponTransparency.generated.h"
 
-/**
- * 
- */
+class AActor;
+class USceneComponent;
+class USkeletalMeshComponent;
+
 UCLASS()
 class CARTISIA_API UAN_WeaponTransparency : public UAnimNotifyState
 {
 	GENERATED_BODY()
+	
+	UPROPERTY()
+	TWeakObjectPtr<AActor>HiddenWeapon;
+	
+	UPROPERTY()
+	bool bSavedHidden;
+	
 public:
 	
-	UPROPERTY(EditAnywhere,Category="MaterialParameterCollection")
-	TObjectPtr<UMaterialParameterCollection>MaterialParameterCollection;
+	UPROPERTY(EditAnywhere,Category="TagName")
+	FName TagName;
 	
-	void NotifyBegin(USkeletalMeshComponent * MeshComp, UAnimSequenceBase * Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference)override;
-	virtual void NotifyEnd(USkeletalMeshComponent * MeshComp, UAnimSequenceBase * Animation, const FAnimNotifyEventReference& EventReference);
-	
+	virtual void NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
+		float TotalDuration, const FAnimNotifyEventReference& EventReference) override;
+
+	virtual void NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
+		const FAnimNotifyEventReference& EventReference) override;
 };

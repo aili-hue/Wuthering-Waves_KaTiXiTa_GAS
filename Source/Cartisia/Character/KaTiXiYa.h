@@ -55,6 +55,8 @@ protected:
 	
 	UPROPERTY(EditAnywhere)
 	TObjectPtr<USkeletalMeshComponent>SkeletalMesh;
+	UPROPERTY(EditAnywhere)
+	FName SkeletalMeshSocket= TEXT("sword");
 	
 	UPROPERTY(EditAnywhere)
 	TSubclassOf<AActor>WeaponMesh;
@@ -76,7 +78,8 @@ protected:
 	
 	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Mesh")
 	TObjectPtr<USkeletalMeshComponent> DollMesh;
-	
+	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Name")
+	FName DollMeshSocket= TEXT("Bip001RHandDoll");
 	//lens
 	
 	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Camera")
@@ -197,6 +200,7 @@ protected:
 	FGameplayTag Ability_DoubleJumpTag=FGameplayTag::RequestGameplayTag(FName("Ability.DoubleJump"));
 	FGameplayTag Ability_SkillTag= FGameplayTag::RequestGameplayTag(FName("Ability.Skill"));
 	FGameplayTag Ability_UltimateTag= FGameplayTag::RequestGameplayTag(FName("Ability.Ultimate"));
+	FGameplayTag Ability_SpecialMoveContinuationTag= FGameplayTag::RequestGameplayTag(FName("Ability.SpecialMoveContinuation"));
 	
 	//Ability_Fight
 	FGameplayTag Ability_Fight_NormalAttack= FGameplayTag::RequestGameplayTag(FName("Ability.Fight.NormalAttack"));

@@ -31,15 +31,17 @@ AKaTiXiYa::AKaTiXiYa()
 	DollMesh= CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("DollMesh"));
 	if (DollMesh)
 	{
-		DollMesh->SetupAttachment(GetMesh(),TEXT("Bip001RHandDoll"));
+		DollMesh->SetupAttachment(GetMesh(),DollMeshSocket);
 	}
 	
 	SkeletalMesh= CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("SkeletalMesh"));
 	
 	if (SkeletalMesh)
 	{
-		SkeletalMesh->SetupAttachment(GetMesh(),TEXT("Jian"));
+		SkeletalMesh->SetupAttachment(GetMesh(),SkeletalMeshSocket);
 		SkeletalMesh->SetVisibility(false);
+		//给"武器隐藏"动画通知用: 通知按这个 Tag 找武器网格
+		SkeletalMesh->ComponentTags.AddUnique(TEXT("Weapon"));
 	}
 }
 
@@ -97,6 +99,8 @@ void AKaTiXiYa::SpawnAttachmentActor(TSubclassOf<AActor> WeaponMeshs,FName Socke
 	if (AttachmentActor)
 	{
 		AttachmentActor->AttachToComponent(GetMesh(),FAttachmentTransformRules::SnapToTargetIncludingScale,SocketName);
+		//给"武器隐藏"动画通知用: 生成的武器 Actor 统一打 Tag, 换武器/终极形态都会继承
+		AttachmentActor->Tags.AddUnique(TEXT("Weapon"));
 	}
 }
 
@@ -145,9 +149,9 @@ void AKaTiXiYa::MoveInputEvent(const FInputActionValue& InputEvent)
 	
 	FVector2D MousePosition2D=InputEvent.Get<FVector2D>();
 	
-	if (AController* Controller = Cast<AController>(GetController()))
+	if (AController* AGController = Cast<AController>(GetController()))
 	{
-		FRotator Rotation= Controller->GetControlRotation();
+		FRotator Rotation= AGController->GetControlRotation();
 		FRotator YawRotation(0.f,Rotation.Yaw,0.f);
 		FVector ForwardVector=FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
 		FVector RightVector=FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
@@ -339,8 +343,13 @@ void AKaTiXiYa::AttackInputReleased(const FInputActionValue& InputEvent)
 // 作用: 技能键(IA_E)触发时——发出 Ability.Skill 事件激活技能GA。
 void AKaTiXiYa::E_Event(const FInputActionValue& InputEvent)
 {
+	
 	if (AbilitySystemComponent)
 	{
+		/*if (AbilitySystemComponent->HasMatchingGameplayTag(State_Form_UltimateTag)&& AbilitySystemComponent->HasMatchingGameplayTag(Ability_SpecialMoveContinuationTag))
+		{
+			return;
+		}*/
 		FGameplayEventData Data;
 		Data.Instigator=this;
 		Data.EventTag=Ability_SkillTag;
@@ -379,11 +388,11 @@ void AKaTiXiYa::LandedEvent()
 		
 		if (Time >= Land_RollTime)
 		{
-			FGameplayEventData Data;
-			Data.Instigator=this;
-			Data.EventTag=Ability_LandedTag;
+			FGameplayEventData TimeData;
+			TimeData.Instigator=this;
+			TimeData.EventTag=Ability_LandedTag;
 			
-			AbilitySystemComponent->HandleGameplayEvent(Ability_LandedTag,&Data);
+			AbilitySystemComponent->HandleGameplayEvent(Ability_LandedTag,&TimeData);
 			LandedEnum=ELandedEnum::Land_Roll;
 		}
 		else if (Time<= Land_RollTime && Time > Land_LightTime)

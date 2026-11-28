@@ -2,28 +2,41 @@
 
 
 #include "AN_WeaponTransparency.h"
-#include "Materials/MaterialParameterCollectionInstance.h"
+
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/Actor.h"
+
 
 void UAN_WeaponTransparency::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
-                                         float TotalDuration, const FAnimNotifyEventReference& EventReference)
+	float TotalDuration, const FAnimNotifyEventReference& EventReference)
 {
-	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
-	
-	if (UMaterialParameterCollectionInstance* MPCInstance = MeshComp->GetWorld()->GetParameterCollectionInstance(MaterialParameterCollection))
+	if (AActor* Owner= MeshComp ? MeshComp->GetOwner() : nullptr)
 	{
-		MPCInstance->SetScalarParameterValue(FName("ce"), 1.f);
+		TArray<AActor*>AttachedActors;
+		Owner->GetAttachedActors(AttachedActors);
+		for (AActor* AttachedActor : AttachedActors)
+		{
+			if (AttachedActor->ActorHasTag(TagName) || !HiddenWeapon.IsValid())
+			{
+				HiddenWeapon=AttachedActor;
+				bSavedHidden = AttachedActor->IsHidden();
+				AttachedActor->SetActorHiddenInGame(false);
+				break;
+			}
+		}
 	}
 	
+	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
 }
 
 void UAN_WeaponTransparency::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
 	const FAnimNotifyEventReference& EventReference)
 {
-	
-	if (UMaterialParameterCollectionInstance* MPCInstance= MeshComp->GetWorld()->GetParameterCollectionInstance(MaterialParameterCollection))
+	if (AActor* Weapon = HiddenWeapon.Get())
 	{
-		MPCInstance->SetScalarParameterValue(FName("ce"), 0.f);
+		Weapon->SetActorHiddenInGame(bSavedHidden);
 	}
+	HiddenWeapon.Reset();
 	
 	Super::NotifyEnd(MeshComp, Animation, EventReference);
 }

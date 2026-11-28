@@ -33,7 +33,8 @@ void UGA_FallingAttack::PlayLoopAnimMontage()
 	
 	if (UAbilityTask_PlayMontageAndWait* PlayMontageAndWait = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this,NAME_None, LoopAnimMontage,1.f,NAME_None))
 	{
-		/*PlayMontageAndWait->OnInterrupted.AddDynamic(this,&ThisClass::EndAttack);*/
+		//落地阶段循环会被落地动画顶掉, 只有空中被打断才结束技能
+		PlayMontageAndWait->OnInterrupted.AddDynamic(this,&ThisClass::OnLoopMontageInterrupted);
 		PlayMontageAndWait->ReadyForActivation();
 		
 		//增加重力让下落速度更快更顺畅
@@ -48,6 +49,22 @@ void UGA_FallingAttack::EndAttack()
 {
 	if (!bCanEndAbility)return;
 	EndAbility(CurrentSpecHandle,CurrentActorInfo,CurrentActivationInfo,true,true);
+}
+
+void UGA_FallingAttack::OnLoopMontageInterrupted()
+{
+	
+	if (!bCanEndAbility)return;
+
+	if (const ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo()))
+	{
+		if (Character->GetCharacterMovement()->IsMovingOnGround())
+		{
+			return;
+		}
+	}
+	
+	EndAttack();
 }
 
 void UGA_FallingAttack::EndAnimMontageAttack()
@@ -81,6 +98,10 @@ void UGA_FallingAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	
 	if (UAbilitySystemComponent* ASC= GetAbilitySystemComponentFromActorInfo())
 	{
+		if (EffectClass)
+		{
+			ASC->RemoveActiveGameplayEffectBySourceEffect(EffectClass, nullptr);
+		}
 		EndHandle= ASC->RegisterGameplayTagEvent(Data_FallingTag).AddUObject(this,&ThisClass::PlayEndAnimMontage);
 	}
 }
@@ -88,8 +109,10 @@ void UGA_FallingAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 void UGA_FallingAttack::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 	const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
-	bCanEndAbility= true;
+	//OnCompleted/OnInterrupted都会走到这里, 加个重入保护
+	if (!IsActive())return;
 	
+	bCanEndAbility= true;
 	//回复以前的下落速度
 	if (ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo()))
 	{
