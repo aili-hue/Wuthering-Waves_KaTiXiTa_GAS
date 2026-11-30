@@ -19,6 +19,11 @@ class CARTISIA_API UGA_Ultimate : public UGameplayAbility
 	
 public:
 	
+	UGA_Ultimate();
+	
+	UPROPERTY(EditDefaultsOnly, Category = "Ultimate")
+	FVector RelativeLocation;
+	
 	// 变身后的大招形态 Mesh
 	UPROPERTY(EditDefaultsOnly, Category = "Ultimate|Form")
 	TObjectPtr<USkeletalMesh> UltimateMesh;
@@ -44,6 +49,9 @@ public:
 	
 	UPROPERTY(EditAnywhere, Category = "GameplayEffect")
 	TSubclassOf<UGameplayEffect> UltimateEffect;
+	
+	UPROPERTY(EditAnywhere, Category = "GameplayTag")
+	FGameplayTag RemoveTag;
 	
 	float ArmLength=30.f;
 	

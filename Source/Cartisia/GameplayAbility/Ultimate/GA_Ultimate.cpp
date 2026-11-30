@@ -13,6 +13,11 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "AbilitySystemComponent.h"
 
+UGA_Ultimate::UGA_Ultimate()
+{
+	InstancingPolicy=EGameplayAbilityInstancingPolicy::InstancedPerActor;
+}
+
 void UGA_Ultimate::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
                                    const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
@@ -25,10 +30,10 @@ void UGA_Ultimate::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 		return;
 	}
 
-	if (USpringArmComponent* SpringArm = Hero->SpringArmComponent)
+	/*if (USpringArmComponent* SpringArm = Hero->SpringArmComponent)
 	{
-		SpringArm->SetRelativeLocation(FVector(0.0f, 0.0f, 120.f));
-	}
+		SpringArm->SetRelativeLocation();
+	}*/
 
 	if (USkeletalMeshComponent* MeshComp = Hero->GetMesh())
 	{
@@ -111,6 +116,12 @@ void UGA_Ultimate::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGa
 
 void UGA_Ultimate::OnSequenceFinished()
 {
+	
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+	{
+		ASC->RemoveActiveEffectsWithGrantedTags(FGameplayTagContainer(RemoveTag));
+	}
+	
 	AKaTiXiYa* Hero = Cast<AKaTiXiYa>(GetAvatarActorFromActorInfo());
 	if (!Hero)
 	{
@@ -160,7 +171,7 @@ void UGA_Ultimate::OnSequenceFinished()
 	//限制玩家摄像机高度（要先把支点定下来，下面才算得准）
 	if (USpringArmComponent* SpringArm = Hero->SpringArmComponent)
 	{
-		SpringArm->SetRelativeLocation(FVector(0.0f, 0.0f, 120.f));
+		SpringArm->SetRelativeLocation(RelativeLocation);
 	}
 
 	// ---------- 4. 把玩家摄像机停在过场结尾的机位上 ----------

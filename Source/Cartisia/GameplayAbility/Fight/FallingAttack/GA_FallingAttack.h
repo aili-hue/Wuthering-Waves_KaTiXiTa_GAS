@@ -62,6 +62,9 @@ public:
 	
 	FDelegateHandle EndHandle;
 	
+	//激活前的重力倍率，结束技能时原样还原（不要写死 NormalGravity）
+	float SavedGravityScale = 1.f;
+	
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)override;
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)override;
 };

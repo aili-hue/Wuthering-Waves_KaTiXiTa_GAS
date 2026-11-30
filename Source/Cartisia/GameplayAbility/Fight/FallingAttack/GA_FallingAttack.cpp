@@ -29,7 +29,12 @@ void UGA_FallingAttack::PlayMontage(UAnimMontage* MontageToPlay)
 
 void UGA_FallingAttack::PlayLoopAnimMontage()
 {
-	if (!LoopAnimMontage)return;
+	if (!LoopAnimMontage)
+	{
+		//漏配循环动画时兜底结束，否则能力会一直挂着、重力停在 FallingVelocity
+		EndAttack();
+		return;
+	}
 	
 	if (UAbilityTask_PlayMontageAndWait* PlayMontageAndWait = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this,NAME_None, LoopAnimMontage,1.f,NAME_None))
 	{
@@ -63,7 +68,6 @@ void UGA_FallingAttack::OnLoopMontageInterrupted()
 			return;
 		}
 	}
-	
 	EndAttack();
 }
 
@@ -76,7 +80,7 @@ void UGA_FallingAttack::PlayEndAnimMontage(FGameplayTag EndTag, int32 Number)
 {
 	if (Number> 0)
 	{
-		EndAttack();
+		//标签增加=刚进入Falling(角色刚离地)，说明还在空中，继续等下坠/落地，不能在这里结束
 		return;
 	}
 	bCanEndAbility= false;
@@ -94,13 +98,19 @@ void UGA_FallingAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 {
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 	
+	//记录激活前的重力倍率，结束技能时原样还原
+	if (const ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo()))
+	{
+		SavedGravityScale = Character->GetCharacterMovement()->GravityScale;
+	}
+	
 	PlayMontage(JumpAnimMontage);
 	
 	if (UAbilitySystemComponent* ASC= GetAbilitySystemComponentFromActorInfo())
 	{
 		if (EffectClass)
 		{
-			ASC->RemoveActiveGameplayEffectBySourceEffect(EffectClass, nullptr);
+			ASC->RemoveActiveGameplayEffectBySourceEffect(EffectClass, ASC);
 		}
 		EndHandle= ASC->RegisterGameplayTagEvent(Data_FallingTag).AddUObject(this,&ThisClass::PlayEndAnimMontage);
 	}
@@ -111,12 +121,11 @@ void UGA_FallingAttack::EndAbility(const FGameplayAbilitySpecHandle Handle, cons
 {
 	//OnCompleted/OnInterrupted都会走到这里, 加个重入保护
 	if (!IsActive())return;
-	
 	bCanEndAbility= true;
-	//回复以前的下落速度
+	//回复激活前的下落速度
 	if (ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo()))
 	{
-		Character->GetCharacterMovement()->GravityScale= NormalGravity;
+		Character->GetCharacterMovement()->GravityScale= SavedGravityScale;
 	}
 	
 	if (UAbilitySystemComponent* ASC= GetAbilitySystemComponentFromActorInfo())

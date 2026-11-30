@@ -346,10 +346,6 @@ void AKaTiXiYa::E_Event(const FInputActionValue& InputEvent)
 	
 	if (AbilitySystemComponent)
 	{
-		/*if (AbilitySystemComponent->HasMatchingGameplayTag(State_Form_UltimateTag)&& AbilitySystemComponent->HasMatchingGameplayTag(Ability_SpecialMoveContinuationTag))
-		{
-			return;
-		}*/
 		FGameplayEventData Data;
 		Data.Instigator=this;
 		Data.EventTag=Ability_SkillTag;
@@ -498,7 +494,6 @@ void AKaTiXiYa::SwitchAbilitySet(UDA_AbilitySet* NewAbilitySet)
 // 作用: State.Form.Ultimate 标签事件回调——标签出现(NewValue>0)时进入终极形态: 生成剑武器并切换为终极技能组; 标签消失时切回基础技能组并恢复默认武器。
 void AKaTiXiYa::OnUltimateFormChanged(FGameplayTag EventTag, int32 NewValue)
 {
-	
 	if (NewValue>0)
 	{
 		SpawnAttachmentActor(SwordMesh,SwordName);
