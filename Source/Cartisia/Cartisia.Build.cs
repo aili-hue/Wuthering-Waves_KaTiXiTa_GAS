@@ -19,7 +19,9 @@ public class Cartisia : ModuleRules
 			"RHI",            // FRHIUniformBuffer / FRHIBlendState
 			"Niagara",        // UWuWaWeaponEffectNotifyState : UAnimNotifyState_TimedNiagaraEffect
 			"KawaiiPhysics",  // FAnimNode_KawaiiPhysics（WuWaPhysicsProfile / AnimInstance）
-			"Json"
+			"Json",
+			// 画质切换面板（运行时 C++ 构建 UMG + DLSS 档位切换）
+			"UMG", "Slate", "SlateCore", "DLSSBlueprint"
 			
 		});
 

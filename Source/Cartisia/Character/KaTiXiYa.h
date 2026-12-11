@@ -45,7 +45,11 @@ public:
 	//SpringArm
 	UFUNCTION(BlueprintCallable,Category="Camera")
 	void SetCameraArmLength(float NewArmLength);
-	
+
+	//变身/大招期间隐藏或恢复身上的武器（挂载的武器 Actor + 自带的剑组件）
+	UFUNCTION(BlueprintCallable,Category="Mesh")
+	void SetWeaponHidden(bool bInHidden);
+
 protected:
 	
 	// Called when the game starts or when spawned
@@ -66,6 +70,10 @@ protected:
 	
 	UPROPERTY()
 	TObjectPtr<AActor>AttachmentActor;
+
+	//SetWeaponHidden 用：隐藏前的可见性快照，恢复时按原状态还回去
+	bool bWeaponHiddenCacheValid = false;
+	bool bSkeletalMeshVisibleCache = false;
 	
 	UPROPERTY(EditAnywhere,Category="MeshName")
 	FName WeaponSocket;
@@ -286,7 +294,7 @@ protected:
 	
 	//是否重击
 	uint8 bHeavyAttackAutoTriggered :1= false;
-	
+
 	//技能组
 	
 	UPROPERTY(EditAnywhere,Category="AbilitySet")
@@ -305,7 +313,16 @@ protected:
 	void OnUltimateFormChanged(FGameplayTag EventTag,int32 NewValue);
 	
 	FDelegateHandle UltimateFormHandle;
-public:	
+	
+public:
+	//角色战斗转向
+	UFUNCTION(BlueprintPure, Category="Combat")
+	FVector GetAttackDirection() const;
+	
+	// 正面攻击方向（public：AN_AttackFacing 通知要调）
+	UFUNCTION(BlueprintCallable, Category="Combat")
+	void FaceAttackDirection(bool bInstant = true);
+	
 	// Called every frame
 	virtual void Tick(float DeltaTime) override;
 

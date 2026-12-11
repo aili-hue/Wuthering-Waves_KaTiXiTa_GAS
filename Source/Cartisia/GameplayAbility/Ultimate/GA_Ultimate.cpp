@@ -12,7 +12,6 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "AbilitySystemComponent.h"
-
 UGA_Ultimate::UGA_Ultimate()
 {
 	InstancingPolicy=EGameplayAbilityInstancingPolicy::InstancedPerActor;
@@ -34,6 +33,18 @@ void UGA_Ultimate::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 	{
 		SpringArm->SetRelativeLocation();
 	}*/
+
+	// 变身形态下再放大招：先把身上的武器藏起来（不论序列是否成功播放，结束/打断时都会还原）
+	bHideWeaponDuringUltimate = false;
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+	{
+		bHideWeaponDuringUltimate = ASC->HasMatchingGameplayTag(
+			FGameplayTag::RequestGameplayTag(FName("State.Form.Ultimate"), false));
+	}
+	if (bHideWeaponDuringUltimate)
+	{
+		Hero->SetWeaponHidden(true);
+	}
 
 	if (USkeletalMeshComponent* MeshComp = Hero->GetMesh())
 	{
@@ -110,7 +121,17 @@ void UGA_Ultimate::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGa
 		SequenceActor->Destroy();
 		SequenceActor = nullptr;
 	}
-	
+
+	// 还原武器（变身形态下放大招时藏起来的）
+	if (bHideWeaponDuringUltimate)
+	{
+		if (AKaTiXiYa* Hero = ActorInfo ? Cast<AKaTiXiYa>(ActorInfo->AvatarActor.Get()) : nullptr)
+		{
+			Hero->SetWeaponHidden(false);
+		}
+		bHideWeaponDuringUltimate = false;
+	}
+
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
 

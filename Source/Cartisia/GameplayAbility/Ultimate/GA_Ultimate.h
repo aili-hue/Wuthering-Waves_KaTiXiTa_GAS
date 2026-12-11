@@ -55,6 +55,10 @@ public:
 	
 	float ArmLength=30.f;
 	
+
+	//变身形态下放的大招：激活时把武器藏起来，结束（或被打断）时还原
+	bool bHideWeaponDuringUltimate = false;
+	
 	UFUNCTION()
 	void OnSequenceFinished();
 };

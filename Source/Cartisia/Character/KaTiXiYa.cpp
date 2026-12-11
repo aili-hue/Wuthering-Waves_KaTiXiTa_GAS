@@ -11,6 +11,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Cartisia/Actor/Arms/Actor_Arms.h"
 #include "Cartisia/DataAsset/AbilitySet/DA_AbilitySet.h"
+#include "Cartisia/UI/GraphicsSettingsWidget.h"
 
 
 // Sets default values
@@ -51,7 +52,7 @@ AKaTiXiYa::AKaTiXiYa()
 void AKaTiXiYa::BeginPlay()
 {
 	Super::BeginPlay();
-	
+
 	InitInputMappingContext();
 	Data_LandedEvent();
 	SpawnAttachmentActor(WeaponMesh,WeaponSocket);
@@ -65,6 +66,23 @@ void AKaTiXiYa::BeginPlay()
 	{
 		DollHandle= AbilitySystemComponent->RegisterGameplayTagEvent(State_Visual_Doll).AddUObject(this,&ThisClass::DollEvent);
 		UltimateFormHandle= AbilitySystemComponent->RegisterGameplayTagEvent(State_Form_UltimateTag).AddUObject(this,&ThisClass::OnUltimateFormChanged);
+	}
+	
+	// AKaTiXiYa::BeginPlay()
+	if (UCharacterMovementComponent* MoveComp = GetCharacterMovement())
+	{
+		bUseControllerRotationYaw = false;          // 控制器不再拽角色
+		MoveComp->bOrientRotationToMovement = true; // 平时朝移动方向
+		MoveComp->RotationRate = FRotator(0.f, 720.f, 0.f); //控制旋转的速度
+	}
+	
+	// DLSS 画质切换面板：只给本地控制的玩家创建，直接叠在视口左上角
+	if (IsLocallyControlled())
+	{
+		if (APlayerController* PC = Cast<APlayerController>(GetController()))
+		{
+			UGraphicsSettingsWidget::ShowForPlayer(PC);
+		}
 	}
 }
 
@@ -250,6 +268,40 @@ void AKaTiXiYa::SetCameraArmLength(float NewArmLength)
 	}
 }
 
+// 作用: 变身/大招期间隐藏或恢复身上的武器（挂载的武器 Actor + 角色自带的剑组件），恢复时按隐藏前的可见性还回去。
+void AKaTiXiYa::SetWeaponHidden(bool bInHidden)
+{
+	if (bInHidden)
+	{
+		// 先记下剑组件原来的可见性，只记一次，避免连续隐藏时把 false 当成原状态
+		if (SkeletalMesh && !bWeaponHiddenCacheValid)
+		{
+			bSkeletalMeshVisibleCache = SkeletalMesh->IsVisible();
+			bWeaponHiddenCacheValid = true;
+		}
+
+		if (IsValid(AttachmentActor))
+		{
+			AttachmentActor->SetActorHiddenInGame(true);
+		}
+		if (SkeletalMesh)
+		{
+			SkeletalMesh->SetVisibility(false, true);
+		}
+		return;
+	}
+
+	if (IsValid(AttachmentActor))
+	{
+		AttachmentActor->SetActorHiddenInGame(false);
+	}
+	if (SkeletalMesh && bWeaponHiddenCacheValid)
+	{
+		SkeletalMesh->SetVisibility(bSkeletalMeshVisibleCache, true);
+		bWeaponHiddenCacheValid = false;
+	}
+}
+
 // 作用: 跳跃输入(IA_Space)触发时——若当前无跳跃禁止标签(Data.Jump), 先打断可打断技能, 再发出 Ability.Jump 事件激活跳跃GA。
 void AKaTiXiYa::SpaceEvent(const FInputActionValue& InputEvent)
 {
@@ -306,6 +358,7 @@ void AKaTiXiYa::AttackInputReleased(const FInputActionValue& InputEvent)
 {
 	if (AbilitySystemComponent)
 	{
+
 		//如果GA赋予角色连招状态Data_AttackTag
 		if (AbilitySystemComponent->HasMatchingGameplayTag(Data_AttackTag))
 		{
@@ -504,11 +557,59 @@ void AKaTiXiYa::OnUltimateFormChanged(FGameplayTag EventTag, int32 NewValue)
 	SpawnAttachmentActor(WeaponMesh,WeaponSocket);
 }
 
+FVector AKaTiXiYa::GetAttackDirection() const
+{
+	//  索敌目标优先:有锁就打锁的那个
+	/*if (AActor* Target = GetLockOnTarget())
+	{
+		FVector ToTarget = Target->GetActorLocation() - GetActorLocation();
+		ToTarget.Z = 0.f;                       // ← 必须抹 Z
+		if (!ToTarget.IsNearlyZero(1.f))
+		{
+			return ToTarget.GetSafeNormal();
+		}
+	}*/
+
+	//玩家按了方向就以输入为准
+	FVector InputDir = GetLastMovementInputVector();
+	InputDir.Z= 0.f;
+	if (!InputDir.IsNearlyZero(0.1f))
+	{
+		return InputDir.GetSafeNormal();
+	}
+	
+	//什么都没按，就保持现在的朝向
+	return GetActorForwardVector().GetSafeNormal2D();
+}
+
+void AKaTiXiYa::FaceAttackDirection(bool bInstant)
+{
+	const FVector Dir = GetAttackDirection();
+	if (Dir.IsNearlyZero())
+	{
+		return;  // 方向算不出来就别转，避免转成 0,0,0
+	}
+
+	const FRotator TargetRot(0.f, Dir.Rotation().Yaw, 0.f);   // 获取Input朝向
+
+	if (bInstant)
+	{
+		SetActorRotation(TargetRot);
+	}
+	else
+	{
+		SetActorRotation(FMath::RInterpConstantTo(
+			GetActorRotation(), TargetRot, GetWorld()->GetDeltaSeconds(), 720.f));
+	}
+}
+
 // Called every frame
 // 作用: 每帧将相机弹簧臂长度向目标长度(TargetLength, 滚轮缩放/终极技设置的目标)以速率5平滑插值, 实现相机缩放的平滑过渡。
+// =====================================================================================
 void AKaTiXiYa::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+
 	
 	if (SpringArmComponent)
 	{
