@@ -11,6 +11,6 @@ public class CartisiaTarget : TargetRules
 		DefaultBuildSettings = BuildSettingsVersion.V7;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_8;
 
-		ExtraModuleNames.AddRange(new string[] { "Cartisia", "WuWaCharacterLab" });
+		ExtraModuleNames.AddRange(new string[] { "Cartisia" });
 	}
 }

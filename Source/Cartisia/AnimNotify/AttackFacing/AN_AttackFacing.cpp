@@ -3,7 +3,7 @@
 #include "AN_AttackFacing.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Actor.h"
-#include "Cartisia/Character/KaTiXiYa.h"
+#include "Cartisia/Character/PlayerCharacter/KaTiXiYa.h"
 
 void UAN_AttackFacing::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
 	const FAnimNotifyEventReference& EventReference)
