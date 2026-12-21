@@ -22,6 +22,7 @@ class UInputAction;
 class UInputMappingContext;
 class UAbilitySystemComponent;
 class UPlayerInputHandlerComponent;
+class UPlayerAbilityRuntimeComponent;
 
 UENUM(BlueprintType)
 enum class ELandedEnum :uint8
@@ -40,12 +41,17 @@ public:
 	// Sets default values for this character's properties
 	AKaTiXiYa();
 	
+	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="SpringArm")
+	TObjectPtr<USpringArmComponent>SpringArmComponent;
+	
+	//基础移动组件
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
 	TObjectPtr<UPlayerInputHandlerComponent> PlayerInputHandler;
 	
-	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="SpringArm")
-	TObjectPtr<USpringArmComponent>SpringArmComponent;
-
+	//能力注册组件
+	UPROPERTY(VisibleAnywhere,BlueprintReadOnly, Category="PlayerAbilityRuntimeComponent")
+	TObjectPtr<UPlayerAbilityRuntimeComponent> PlayerAbilityRuntime;
+	
 	//SpringArm
 	UFUNCTION(BlueprintCallable,Category="Camera")
 	void SetCameraArmLength(float NewArmLength);
@@ -151,37 +157,13 @@ protected:
 	
 	UFUNCTION()
 	void MoveInputEvent(const FVector2D& MousePosition2D);
-	
-	UFUNCTION()
-	void SprintEvent(const FInputActionValue&InputEvent);
-	
+
 	UFUNCTION()
 	void EndMoveInputEvent();
-	
-	UFUNCTION()
-	void CtrlEvent(const FInputActionValue&InputEvent);
-	
+
 	UFUNCTION()
 	void MouseWheelEvent(float Direction);
-	
-	UFUNCTION()
-	void SpaceEvent(const FInputActionValue&InputEvent);
-	
-	UFUNCTION()
-	void AttackInputStarted(const FInputActionValue&InputEvent);
-	
-	UFUNCTION()
-	void AttackInputHold(const FInputActionValue&InputEvent);
-	
-	UFUNCTION()
-	void AttackInputReleased(const FInputActionValue&InputEvent);
-	
-	UFUNCTION()
-	void E_Event(const FInputActionValue&InputEvent);
-	
-	UFUNCTION()
-	void Q_Event(const FInputActionValue&InputEvent);
-	
+
 	//Landed
 	
 	float LandedTime= 0.f;
@@ -285,17 +267,11 @@ protected:
 	
 	UPROPERTY(EditAnywhere,Category="LandingTime")
 	float Land_LightTime= 1.f;
-	
-	//AttackTime
-	float AttackStartTime = 0.f;
-	
+
 	//重击蓄力所需时间
 	UPROPERTY(EditAnywhere,Category="Combat")
 	float HeavyAttackThreshold = 0.3f;
 	
-	//是否重击
-	uint8 bHeavyAttackAutoTriggered :1= false;
-
 	//技能组
 	
 	UPROPERTY(EditAnywhere,Category="AbilitySet")

@@ -1,6 +1,3 @@
-// Fill out your copyright notice in the Description page of Project Settings.
-
-
 #include "KaTiXiYa.h"
 #include "EnhancedInputComponent.h"
 #include "Camera/CameraComponent.h"
@@ -10,6 +7,7 @@
 #include "AbilitySystemComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Cartisia/Actor/Arms/Actor_Arms.h"
+#include "Cartisia/Character/GeneralFunctionComponents/PlayerAbilityRuntimeComponent/PlayerAbilityRuntimeComponent.h"
 #include "Cartisia/Character/GeneralFunctionComponents/PlayerInputHandlerComponent/PlayerInputHandlerComponent.h"
 #include "Cartisia/DataAsset/AbilitySet/DA_AbilitySet.h"
 #include "Cartisia/UI/GraphicsSettingsWidget.h"
@@ -21,6 +19,8 @@ AKaTiXiYa::AKaTiXiYa()
 	PrimaryActorTick.bCanEverTick = true;
 	
 	PlayerInputHandler= CreateDefaultSubobject<UPlayerInputHandlerComponent>(FName("PlayerInputHandler"));
+	
+	PlayerAbilityRuntime=CreateDefaultSubobject<UPlayerAbilityRuntimeComponent>(FName("PlayerAbilityRuntimeComponent"));
 	
 	SpringArmComponent=CreateDefaultSubobject<USpringArmComponent>(FName("SpringArmComponent"));
 	SpringArmComponent->SetupAttachment(RootComponent);
@@ -60,6 +60,12 @@ void AKaTiXiYa::BeginPlay()
 	Data_LandedEvent();
 	SpawnAttachmentActor(WeaponMesh,WeaponSocket);
 	
+	if (PlayerAbilityRuntime)
+	{
+		PlayerAbilityRuntime->SetInterruptAbilityTags(AbilityTag);
+		PlayerAbilityRuntime->SetHeavyAttackThreshold(HeavyAttackThreshold);
+	}
+	
 	if (PlayerInputHandler)
 	{
 		PlayerInputHandler->OnMoveInputTriggered.AddUObject(this, &AKaTiXiYa::MoveInputEvent);
@@ -78,7 +84,7 @@ void AKaTiXiYa::BeginPlay()
 		UltimateFormHandle= AbilitySystemComponent->RegisterGameplayTagEvent(State_Form_UltimateTag).AddUObject(this,&ThisClass::OnUltimateFormChanged);
 	}
 	
-	// AKaTiXiYa::BeginPlay()
+	//移动视角
 	if (UCharacterMovementComponent* MoveComp = GetCharacterMovement())
 	{
 		bUseControllerRotationYaw = false;          // 控制器不再拽角色
@@ -176,21 +182,6 @@ void AKaTiXiYa::MoveInputEvent(const FVector2D& MousePosition2D)
 	}
 }
 
-// 作用: 冲刺输入(右键/Shift)触发时——根据当前是否处于移动状态设置EventMagnitude(移动中=1), 发出 Ability.Sprint 事件激活冲刺GA。
-void AKaTiXiYa::SprintEvent(const FInputActionValue& InputEvent)
-{
-	if (AbilitySystemComponent)
-	{
-		FGameplayEventData  Data;
-		Data.Instigator=this;
-		
-		Data.EventMagnitude= AbilitySystemComponent->HasMatchingGameplayTag(Data_MovingTag)? 1.f : 0.f;
-		
-		Data.EventTag=Ability_SprintTag;
-		AbilitySystemComponent->HandleGameplayEvent(Ability_SprintTag,&Data);
-	}
-}
-
 // 作用: 移动输入结束(IA_Move Completed)时——移除移动Buff; 若不在坠落状态则发出 Ability.StopWalking 事件(急停/调整数值),
 // 再调用SpeedSwitching施加停止类Buff。注释说明: 因跳跃会阻止急停动画GA, 故把"数值修改"与"调整"拆成两个GA处理。
 void AKaTiXiYa::EndMoveInputEvent()
@@ -217,18 +208,6 @@ void AKaTiXiYa::EndMoveInputEvent()
 		}
 		
 		SpeedSwitching();
-	}
-}
-
-// 作用: 行走切换输入(IA_Ctrl)触发时——发出 Ability.Walk 事件激活行走GA(切换步行/跑步速度)。
-void AKaTiXiYa::CtrlEvent(const FInputActionValue& InputEvent)
-{
-	if (AbilitySystemComponent)
-	{
-		FGameplayEventData  Data;
-		Data.Instigator=this;
-		Data.EventTag=Ability_WalkTag;
-		AbilitySystemComponent->HandleGameplayEvent(Ability_WalkTag,&Data);
 	}
 }
 
@@ -290,123 +269,6 @@ void AKaTiXiYa::SetWeaponHidden(bool bInHidden)
 		bWeaponHiddenCacheValid = false;
 	}
 }
-
-// 作用: 跳跃输入(IA_Space)触发时——若当前无跳跃禁止标签(Data.Jump), 先打断可打断技能, 再发出 Ability.Jump 事件激活跳跃GA。
-void AKaTiXiYa::SpaceEvent(const FInputActionValue& InputEvent)
-{
-	
-	if (AbilitySystemComponent)
-	{
-		if (AbilitySystemComponent->HasMatchingGameplayTag(Data_JumpTag))return;
-		
-		for (const FGameplayTag& Tag: AbilityTag)
-		{
-			InterruptAnimation(Tag);
-		}
-		
-		FGameplayEventData  Data;
-		Data.Instigator=this;
-		Data.EventTag=Ability_Jump;
-		AbilitySystemComponent->HandleGameplayEvent(Ability_Jump,&Data);
-	}
-}
-
-// 作用: 攻击键按下(IA_Left_MouseButton Started)时——记录按下时刻, 用于后续判定重击蓄力时长。
-void AKaTiXiYa::AttackInputStarted(const FInputActionValue& InputEvent)
-{
-	AttackStartTime= GetWorld()->GetTimeSeconds();
-}
-
-// 作用: 攻击键按住(IA_Left_MouseButton Triggered)时——持续计时, 按住时长超过HeavyAttackThreshold即自动触发重击(Ability.Fight.HeavyBlow)事件, 并用bHeavyAttackAutoTriggered防止重复触发。
-void AKaTiXiYa::AttackInputHold(const FInputActionValue& InputEvent)
-{
-	if (bHeavyAttackAutoTriggered)return;
-	
-	float CurrentHoldTime = GetWorld()->GetTimeSeconds() - AttackStartTime;
-	
-	if (CurrentHoldTime >= HeavyAttackThreshold)
-	{
-		if (AbilitySystemComponent)
-		{
-			bHeavyAttackAutoTriggered=true;
-	
-			FGameplayEventData Data;
-			Data.Instigator=this;
-			Data.EventTag=Ability_Fight_HeavyBlow;
-			AbilitySystemComponent->HandleGameplayEvent(Ability_Fight_HeavyBlow,&Data);
-		}
-	}
-	
-}
-
-// 作用: 攻击键抬起(IA_Left_MouseButton Completed)时——若角色处于连招状态(Data.Attack):
-//   ①有"连续打断"标签(State.ContinuousInterruption)则发出连招推进事件 Event.Attack(蒙太奇通知施加该标签时连打即连招);
-//   ②有 Data.StopGA 标签则取消普攻Ability;
-// 若本次非蓄力重击, 再发出 Ability.Fight.NormalAttack 事件激活普攻; 最后复位蓄力计时状态。
-void AKaTiXiYa::AttackInputReleased(const FInputActionValue& InputEvent)
-{
-	if (AbilitySystemComponent)
-	{
-
-		//如果GA赋予角色连招状态Data_AttackTag
-		if (AbilitySystemComponent->HasMatchingGameplayTag(Data_AttackTag))
-		{
-			//如果有打断tag，让后GA在动画蒙太奇通知特定时间应用State_ContinuousInterruption，角色就发送连招Event_Attack
-			
-			if (AbilitySystemComponent->HasMatchingGameplayTag(State_ContinuousInterruption))
-			{
-				FGameplayEventData EventData;
-				EventData.Instigator=this;
-				EventData.EventTag=Event_Attack;
-				AbilitySystemComponent->HandleGameplayEvent(Event_Attack,&EventData);
-				
-				return;
-			}
-			if (AbilitySystemComponent->HasMatchingGameplayTag(Data_StopGATag))
-			{
-				FGameplayTagContainer Container;
-				Container.AddTag(Ability_Fight_NormalAttack);
-				AbilitySystemComponent->CancelAbilities(&Container);
-			}
-		}
-		if (!bHeavyAttackAutoTriggered)
-		{
-			FGameplayEventData Data;
-			Data.Instigator=this;
-			Data.EventTag=Ability_Fight_NormalAttack;
-			AbilitySystemComponent->HandleGameplayEvent(Ability_Fight_NormalAttack,&Data);
-		}
-	}
-	
-	AttackStartTime= 0;
-	bHeavyAttackAutoTriggered=false;
-}
-
-// 作用: 技能键(IA_E)触发时——发出 Ability.Skill 事件激活技能GA。
-void AKaTiXiYa::E_Event(const FInputActionValue& InputEvent)
-{
-	
-	if (AbilitySystemComponent)
-	{
-		FGameplayEventData Data;
-		Data.Instigator=this;
-		Data.EventTag=Ability_SkillTag;
-		AbilitySystemComponent->HandleGameplayEvent(Ability_SkillTag,&Data);
-	}
-}
-
-// 作用: 终极技键(IA_Q)触发时——发出 Ability.Ultimate 事件激活终极技GA。
-void AKaTiXiYa::Q_Event(const FInputActionValue& InputEvent)
-{
-	if (AbilitySystemComponent)
-	{
-		FGameplayEventData Data;
-		Data.Instigator=this;
-		Data.EventTag=Ability_UltimateTag;
-		AbilitySystemComponent->HandleGameplayEvent(Ability_UltimateTag,&Data);
-	}
-}
-
 // 作用: 落地事件(由OnMovementModeChanged在坠落→行走/寻路时调用)——
 //   ①发出 Event.EndAbilityJump 结束跳跃GA;
 //   ②依据腾空时长(距上次进入坠落的时间)判定落地形态(滚动/重着陆/轻着陆)并记录到LandedEnum, 达到滚动阈值时发出 Ability.Landed 事件;
@@ -629,41 +491,18 @@ void AKaTiXiYa::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 			PlayerInputHandler->BindZoomInput(EnhancedInputComponent, IA_Mouse_Wheel);
 		}
 		
-		if (IA_Right_MouseButton)
+		if (PlayerAbilityRuntime)
 		{
-			EnhancedInputComponent->BindAction(IA_Right_MouseButton,ETriggerEvent::Started,this,&ThisClass::SprintEvent);
-		}
-		if (IA_Shift_L)
-		{
-			EnhancedInputComponent->BindAction(IA_Shift_L,ETriggerEvent::Started,this,&ThisClass::SprintEvent);
-		}
-		if (IA_Shift_R)
-		{
-			EnhancedInputComponent->BindAction(IA_Shift_R,ETriggerEvent::Started,this,&ThisClass::SprintEvent);
-		}
-		if (IA_Ctrl)
-		{
-			EnhancedInputComponent->BindAction(IA_Ctrl,ETriggerEvent::Started,this,&ThisClass::CtrlEvent);
-		}
-		
-		if (IA_Space)
-		{
-			EnhancedInputComponent->BindAction(IA_Space,ETriggerEvent::Started,this,&ThisClass::SpaceEvent);
-			
-		}
-		if (IA_Left_MouseButton)
-		{
-			EnhancedInputComponent->BindAction(IA_Left_MouseButton,ETriggerEvent::Started,this,&ThisClass::AttackInputStarted);
-			EnhancedInputComponent->BindAction(IA_Left_MouseButton,ETriggerEvent::Triggered,this,&ThisClass::AttackInputHold);
-			EnhancedInputComponent->BindAction(IA_Left_MouseButton,ETriggerEvent::Completed,this,&ThisClass::AttackInputReleased);
-		}
-		if (IA_E)
-		{
-			EnhancedInputComponent->BindAction(IA_E,ETriggerEvent::Started,this,&ThisClass::E_Event);
-		}
-		if (IA_Q)
-		{
-			EnhancedInputComponent->BindAction(IA_Q,ETriggerEvent::Started,this,&ThisClass::Q_Event);
+			// 右键、左 Shift、右 Shift 都触发冲刺
+			PlayerAbilityRuntime->BindSprintInput(EnhancedInputComponent, IA_Right_MouseButton);
+			PlayerAbilityRuntime->BindSprintInput(EnhancedInputComponent, IA_Shift_L);
+			PlayerAbilityRuntime->BindSprintInput(EnhancedInputComponent, IA_Shift_R);
+
+			PlayerAbilityRuntime->BindWalkInput(EnhancedInputComponent, IA_Ctrl);
+			PlayerAbilityRuntime->BindJumpInput(EnhancedInputComponent, IA_Space);
+			PlayerAbilityRuntime->BindAttackInput(EnhancedInputComponent, IA_Left_MouseButton);
+			PlayerAbilityRuntime->BindSkillInput(EnhancedInputComponent, IA_E);
+			PlayerAbilityRuntime->BindUltimateInput(EnhancedInputComponent, IA_Q);
 		}
 	}
 }
