@@ -6,12 +6,15 @@
 #include "Cartisia/AttributeSet/PlayerAttributes.h"
 #include "AbilitySystemComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "Cartisia/Actor/Arms/Actor_Arms.h"
 #include "Cartisia/Character/GeneralFunctionComponents/PlayerAbilityRuntimeComponent/PlayerAbilityRuntimeComponent.h"
 #include "Cartisia/Character/GeneralFunctionComponents/PlayerInputHandlerComponent/PlayerInputHandlerComponent.h"
+#include "Cartisia/Character/GeneralFunctionComponents/CharacterEquipmentComponent/CharacterEquipmentComponent.h"
+#include "Cartisia/Character/GeneralFunctionComponents/CharacterCameraComponent/CharacterCameraComponent.h"
 #include "Cartisia/DataAsset/AbilitySet/DA_AbilitySet.h"
 #include "Cartisia/UI/GraphicsSettingsWidget.h"
+#include "Cartisia/AbilitySystem/CartisiaGameplayTags.h"
 
+using namespace CartisiaGameplayTags;
 
 // Sets default values
 AKaTiXiYa::AKaTiXiYa()
@@ -24,10 +27,15 @@ AKaTiXiYa::AKaTiXiYa()
 	
 	SpringArmComponent=CreateDefaultSubobject<USpringArmComponent>(FName("SpringArmComponent"));
 	SpringArmComponent->SetupAttachment(RootComponent);
-	SpringArmComponent->TargetArmLength= DefaultLength;
 	
 	CameraComponent=CreateDefaultSubobject<UCameraComponent>(FName("CameraComponent"));
 	CameraComponent->SetupAttachment(SpringArmComponent);
+	
+	CameraController=CreateDefaultSubobject<UCharacterCameraComponent>(FName("CameraController"));
+	if (CameraController)
+	{
+		CameraController->SetupCamera(SpringArmComponent);
+	}
 	
 	AbilitySystemComponent=CreateDefaultSubobject<UAbilitySystemComponent>(FName("AbilitySystemComponent"));
 	PlayerAttributes=CreateDefaultSubobject<UPlayerAttributes>(TEXT("PlayerAttributes"));
@@ -47,23 +55,35 @@ AKaTiXiYa::AKaTiXiYa()
 		//给"武器隐藏"动画通知用: 通知按这个 Tag 找武器网格
 		SkeletalMesh->ComponentTags.AddUnique(TEXT("Weapon"));
 	}
+	
+	EquipmentComponent=CreateDefaultSubobject<UCharacterEquipmentComponent>(FName("EquipmentComponent"));
+	if (EquipmentComponent)
+	{
+		EquipmentComponent->SetupEquipment(GetMesh(), SkeletalMesh, DollMesh);
+	}
 }
 
 // Called when the game starts or when spawned
 // 作用: 初始化输入映射、重生后授予落地Buff、按默认武器生成并挂载武器Actor,
-// 并注册"娃娃模型切换(State.Visual.Doll)"与"终极形态(State.Form.Ultimate)"两个标签事件的监听回调。
+// 把技能组数据交给运行时组件；该组件负责监听形态标签并切换技能组，角色只适配外观表现。
 void AKaTiXiYa::BeginPlay()
 {
 	Super::BeginPlay();
 
 	InitInputMappingContext();
 	Data_LandedEvent();
-	SpawnAttachmentActor(WeaponMesh,WeaponSocket);
+	if (EquipmentComponent)
+	{
+		EquipmentComponent->SpawnAttachmentActor(WeaponMesh, WeaponSocket);
+	}
 	
 	if (PlayerAbilityRuntime)
 	{
 		PlayerAbilityRuntime->SetInterruptAbilityTags(AbilityTag);
 		PlayerAbilityRuntime->SetHeavyAttackThreshold(HeavyAttackThreshold);
+		PlayerAbilityRuntime->SetAbilitySets(BaseAbilitySet, UltimateAbilitySet);
+		PlayerAbilityRuntime->OnDollActiveChanged.AddUObject(this, &AKaTiXiYa::HandleDollActiveChanged);
+		PlayerAbilityRuntime->OnUltimateFormChanged.AddUObject(this, &AKaTiXiYa::HandleUltimateVisualChanged);
 	}
 	
 	if (PlayerInputHandler)
@@ -71,17 +91,6 @@ void AKaTiXiYa::BeginPlay()
 		PlayerInputHandler->OnMoveInputTriggered.AddUObject(this, &AKaTiXiYa::MoveInputEvent);
 		PlayerInputHandler->OnMoveInputCompleted.AddUObject(this, &AKaTiXiYa::EndMoveInputEvent);
 		PlayerInputHandler->OnZoomInputTriggered.AddUObject(this, &AKaTiXiYa::MouseWheelEvent);
-	}
-	
-	if(DollMesh)
-	{
-		DollMesh->SetVisibility(false,false);
-	}
-	
-	if (AbilitySystemComponent)
-	{
-		DollHandle= AbilitySystemComponent->RegisterGameplayTagEvent(State_Visual_Doll).AddUObject(this,&ThisClass::DollEvent);
-		UltimateFormHandle= AbilitySystemComponent->RegisterGameplayTagEvent(State_Form_UltimateTag).AddUObject(this,&ThisClass::OnUltimateFormChanged);
 	}
 	
 	//移动视角
@@ -102,41 +111,17 @@ void AKaTiXiYa::BeginPlay()
 	}
 }
 
-// 作用: State.Visual.Doll 标签事件的回调——当标签存在(Number>0)时隐藏武器手臂、显示手中的娃娃模型, 反之恢复武器显示。
-void AKaTiXiYa::DollEvent(FGameplayTag EventTag, int32 Number)
+// 作用: 运行时组件监听 State.Visual.Doll 后广播的结果——标签存在时显示娃娃模型，消失时恢复武器显示。
+void AKaTiXiYa::HandleDollActiveChanged(bool bDollActive)
 {
 	if (!WeaponMesh)return;
-	if (AActor_Arms* Arms= Cast<AActor_Arms>(AttachmentActor))
+	
+	if (EquipmentComponent)
 	{
-		Arms->SkeletalMeshComponent->SetVisibility(Number>0 ? false : true);
+		EquipmentComponent->SetDollActive(bDollActive);
 	}
-	if (DollMesh)DollMesh->SetVisibility(Number>0);
 }
 
-
-// 作用: 生成指定武器类型的Actor(销毁旧武器), 并将其挂接到角色骨架上的指定Socket。
-void AKaTiXiYa::SpawnAttachmentActor(TSubclassOf<AActor> WeaponMeshs,FName SocketName)
-{
-	if (!WeaponMeshs)return;
-	
-	if (AttachmentActor)
-	{
-		AttachmentActor->Destroy(); 
-		AttachmentActor = nullptr;  
-	}
-	
-	FActorSpawnParameters SpawnInfo;
-	SpawnInfo.Owner = this;
-	SpawnInfo.Instigator =this;
-	SpawnInfo.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AttachmentActor = GetWorld()->SpawnActor<AActor>(WeaponMeshs,SpawnInfo);
-	if (AttachmentActor)
-	{
-		AttachmentActor->AttachToComponent(GetMesh(),FAttachmentTransformRules::SnapToTargetIncludingScale,SocketName);
-		//给"武器隐藏"动画通知用: 生成的武器 Actor 统一打 Tag, 换武器/终极形态都会继承
-		AttachmentActor->Tags.AddUnique(TEXT("Weapon"));
-	}
-}
 
 // 作用: 向本地玩家注册基础输入映射上下文(IMC_Foundation), 使角色默认输入(移动/攻击/技能等)生效。
 void AKaTiXiYa::InitInputMappingContext()
@@ -168,15 +153,13 @@ void AKaTiXiYa::MoveInputEvent(const FVector2D& MousePosition2D)
 		InterruptAnimation(Tag);
 	}
 	
-	if (AbilitySystemComponent)
+	if (PlayerAbilityRuntime)
 	{
-		if (!AbilitySystemComponent->HasMatchingGameplayTag(Data_MovingTag) && BuffEffect.Find(Data_MovingTag))
+		if (const TSubclassOf<UGameplayEffect>* Effect = BuffEffect.Find(Data_Moving))
 		{
-			FGameplayEffectContextHandle ContextHandle= AbilitySystemComponent->MakeEffectContext();
-			FGameplayEffectSpecHandle SpecHandle= AbilitySystemComponent->MakeOutgoingSpec(BuffEffect[Data_MovingTag],1.f,ContextHandle);
-			if (SpecHandle.IsValid())
+			if (!PlayerAbilityRuntime->HasTag(Data_Moving))
 			{
-				MovingHandle= AbilitySystemComponent->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+				PlayerAbilityRuntime->ApplyTrackedEffect(Data_Moving, *Effect);
 			}
 		}
 	}
@@ -187,86 +170,49 @@ void AKaTiXiYa::MoveInputEvent(const FVector2D& MousePosition2D)
 void AKaTiXiYa::EndMoveInputEvent()
 {
 	
-	if (AbilitySystemComponent)
+	if (!PlayerAbilityRuntime)
 	{
-		if (AbilitySystemComponent->HasMatchingGameplayTag(Data_MovingTag))
-		{
-			if (MovingHandle.IsValid())
-			{
-				AbilitySystemComponent->RemoveActiveGameplayEffect(MovingHandle);
-				MovingHandle.Invalidate();
-			}
-		}
-		//因为跳跃会阻止急停动画Ability，所以我将他的修改数值和数值调整分为了两个GA
-		
-		if (!AbilitySystemComponent->HasMatchingGameplayTag(Data_FallingTag))
-		{
-			FGameplayEventData  AbilityData;
-			AbilityData.Instigator=this;
-			AbilityData.EventTag=Ability_StopWalkingTag;
-			AbilitySystemComponent->HandleGameplayEvent(Ability_StopWalkingTag,&AbilityData);
-		}
-		
-		SpeedSwitching();
+		return;
 	}
+
+	if (PlayerAbilityRuntime->HasTag(Data_Moving))
+	{
+		PlayerAbilityRuntime->RemoveTrackedEffect(Data_Moving);
+	}
+
+	//因为跳跃会阻止急停动画Ability，所以我将他的修改数值和数值调整分为了两个GA
+	if (!PlayerAbilityRuntime->HasTag(Data_Falling))
+	{
+		PlayerAbilityRuntime->SendAbilityEvent(Ability_StopWalking);
+	}
+
+	SpeedSwitching();
 }
 
 // 作用: 鼠标滚轮输入触发时——按滚轮方向以步长30调整相机弹簧臂目标长度(TargetLength), 限制在[60, MaxTargetLength]区间, 由Tick负责插值平滑。
 void AKaTiXiYa::MouseWheelEvent(float Direction)
 {
-	
-	if ((TargetLength <= 60.f && Direction < 0) || (TargetLength >= MaxTargetLength && Direction > 0))
+	if (CameraController)
 	{
-		return;
+		CameraController->Zoom(Direction);
 	}
-	
-	TargetLength= FMath::Clamp(TargetLength+ Direction* 30.f,60.f,MaxTargetLength); 
-	
 }
 
 // 作用: 外部(如终极技能结尾)设置相机弹簧臂长度——同步更新TargetLength与SpringArmComponent, 防止Tick插值把长度拉回滚轮缩放值。
 void AKaTiXiYa::SetCameraArmLength(float NewArmLength)
 {
-	// 必须同时改 TargetLength，否则 Tick 里的 FInterpTo 会立刻把长度拉回滚轮缩放值
-	TargetLength = FMath::Max(NewArmLength, 10.f);
-
-	if (SpringArmComponent)
+	if (CameraController)
 	{
-		SpringArmComponent->TargetArmLength = NewArmLength;
+		CameraController->SetCameraArmLength(NewArmLength);
 	}
 }
 
 // 作用: 变身/大招期间隐藏或恢复身上的武器（挂载的武器 Actor + 角色自带的剑组件），恢复时按隐藏前的可见性还回去。
 void AKaTiXiYa::SetWeaponHidden(bool bInHidden)
 {
-	if (bInHidden)
+	if (EquipmentComponent)
 	{
-		// 先记下剑组件原来的可见性，只记一次，避免连续隐藏时把 false 当成原状态
-		if (SkeletalMesh && !bWeaponHiddenCacheValid)
-		{
-			bSkeletalMeshVisibleCache = SkeletalMesh->IsVisible();
-			bWeaponHiddenCacheValid = true;
-		}
-
-		if (IsValid(AttachmentActor))
-		{
-			AttachmentActor->SetActorHiddenInGame(true);
-		}
-		if (SkeletalMesh)
-		{
-			SkeletalMesh->SetVisibility(false, true);
-		}
-		return;
-	}
-
-	if (IsValid(AttachmentActor))
-	{
-		AttachmentActor->SetActorHiddenInGame(false);
-	}
-	if (SkeletalMesh && bWeaponHiddenCacheValid)
-	{
-		SkeletalMesh->SetVisibility(bSkeletalMeshVisibleCache, true);
-		bWeaponHiddenCacheValid = false;
+		EquipmentComponent->SetWeaponHidden(bInHidden);
 	}
 }
 // 作用: 落地事件(由OnMovementModeChanged在坠落→行走/寻路时调用)——
@@ -283,16 +229,16 @@ void AKaTiXiYa::LandedEvent()
 		
 		FGameplayEventData Data;
 		Data.Instigator=this;
-		Data.EventTag=Event_AbilityJumpTag;
-		AbilitySystemComponent->HandleGameplayEvent(Event_AbilityJumpTag,&Data);
+		Data.EventTag=Event_EndAbilityJump;
+		AbilitySystemComponent->HandleGameplayEvent(Event_EndAbilityJump,&Data);
 		
 		if (Time >= Land_RollTime)
 		{
 			FGameplayEventData TimeData;
 			TimeData.Instigator=this;
-			TimeData.EventTag=Ability_LandedTag;
+			TimeData.EventTag=Ability_Landed;
 			
-			AbilitySystemComponent->HandleGameplayEvent(Ability_LandedTag,&TimeData);
+			AbilitySystemComponent->HandleGameplayEvent(Ability_Landed,&TimeData);
 			LandedEnum=ELandedEnum::Land_Roll;
 		}
 		else if (Time<= Land_RollTime && Time > Land_LightTime)
@@ -306,21 +252,13 @@ void AKaTiXiYa::LandedEvent()
 		
 		LandedTime= 0.f;
 		
-		if (AbilitySystemComponent->HasMatchingGameplayTag(Data_FallingTag))
+		if (PlayerAbilityRuntime && PlayerAbilityRuntime->HasTag(Data_Falling))
 		{
-			if (FallingHandle.IsValid())
-			{
-				AbilitySystemComponent->RemoveActiveGameplayEffect(FallingHandle);
-				FallingHandle.Invalidate();
-			}
+			PlayerAbilityRuntime->RemoveTrackedEffect(Data_Falling);
 		}
-		if (AbilitySystemComponent->HasMatchingGameplayTag(Data_FlyingTag))
+		if (PlayerAbilityRuntime && PlayerAbilityRuntime->HasTag(Data_Flying))
 		{
-			if (FlingHandle.IsValid())
-			{
-				AbilitySystemComponent->RemoveActiveGameplayEffect(FlingHandle);
-				FlingHandle.Invalidate();
-			}
+			PlayerAbilityRuntime->RemoveTrackedEffect(Data_Flying);
 		}
 	}
 	
@@ -329,13 +267,14 @@ void AKaTiXiYa::LandedEvent()
 // 作用: 急停Buff切换(移动停止时调用)——当角色不在移动状态时, 向自身施加"停止(Data.Stop)"Buff用于调整移动相关数值(如速度曲线), 供StopWalking GA拆分工序使用。
 void AKaTiXiYa::SpeedSwitching()
 {
-	if (!AbilitySystemComponent || !BuffEffect.Find(Data_StopTag)) return;
-	
-	FGameplayEffectContextHandle Context = AbilitySystemComponent->MakeEffectContext();
-	FGameplayEffectSpecHandle Spec = AbilitySystemComponent->MakeOutgoingSpec(BuffEffect[Data_StopTag], 1.f, Context);
-	if (Spec.IsValid())
+	if (!PlayerAbilityRuntime)
 	{
-		AbilitySystemComponent->ApplyGameplayEffectSpecToSelf(*Spec.Data.Get());
+		return;
+	}
+
+	if (const TSubclassOf<UGameplayEffect>* Effect = BuffEffect.Find(Data_Stop))
+	{
+		PlayerAbilityRuntime->ApplyGameplayEffect(*Effect, 1.f);
 	}
 }
 
@@ -343,14 +282,9 @@ void AKaTiXiYa::SpeedSwitching()
 // 作用: 打断动画GA——当角色持有"可打断"标签(State.Interruptible)时, 取消指定的技能Ability(供移动/跳跃等输入事件在发起前打断当前动画技能)。
 void AKaTiXiYa::InterruptAnimation(FGameplayTag AbilityAnimationTag)
 {
-	if (AbilitySystemComponent)
+	if (PlayerAbilityRuntime)
 	{
-		if (AbilitySystemComponent->HasMatchingGameplayTag(State_InterruptibleTag))
-		{
-			FGameplayTagContainer Container;
-			Container.AddTag(AbilityAnimationTag);
-			AbilitySystemComponent->CancelAbilities(&Container);
-		}
+		PlayerAbilityRuntime->InterruptAbility(AbilityAnimationTag);
 	}
 }
 
@@ -358,54 +292,34 @@ void AKaTiXiYa::InterruptAnimation(FGameplayTag AbilityAnimationTag)
 // 作用: 落地Buff授予——若BuffEffect表配置了Data.Landed对应buff, 则向自身施加"着陆(Data.Landed)"Buff(落地后短时间内生效的状态效果, 如落地硬直/滚动)。
 void AKaTiXiYa::Data_LandedEvent()
 {
-	if (BuffEffect.Find(Data_LandedTag) && AbilitySystemComponent)
+	if (!PlayerAbilityRuntime)
 	{
-		if (Data_LandedTag.IsValid())
-		{
-			FGameplayEffectContextHandle Context=AbilitySystemComponent->MakeEffectContext();
-			FGameplayEffectSpecHandle EffectSpec=AbilitySystemComponent->MakeOutgoingSpec(BuffEffect[Data_LandedTag],1.f,Context);
-			if (EffectSpec.IsValid())
-			{
-				LandedHandle= AbilitySystemComponent->ApplyGameplayEffectSpecToSelf(*EffectSpec.Data.Get());
-			}
-		}
-	}
-}
-
-// 作用: 切换技能组——先清除当前已授予的所有Ability(通过CurrentAbilityHandles回收), 再将新技能组(DA_AbilitySet)中的每个技能授予能力系统并记录Handle。
-// 用于变身(终极形态)与变回基础形态时整体替换可用技能。
-void AKaTiXiYa::SwitchAbilitySet(UDA_AbilitySet* NewAbilitySet)
-{
-	if (!AbilitySystemComponent|| !NewAbilitySet)return;
-	
-	for (const FGameplayAbilitySpecHandle& Handle : CurrentAbilityHandles)
-	{
-		AbilitySystemComponent->ClearAbility(Handle);
-	}
-	CurrentAbilityHandles.Empty();
-	
-	for (const FAbility& Entry : NewAbilitySet->Abilities)
-	{
-		if (Entry.Ability)
-		{
-			FGameplayAbilitySpec Spec(Entry.Ability, 1.f, INDEX_NONE, this);
-			FGameplayAbilitySpecHandle Handle= AbilitySystemComponent->GiveAbility(Spec);
-			CurrentAbilityHandles.Add(Handle);
-		}
-	}
-}
-
-// 作用: State.Form.Ultimate 标签事件回调——标签出现(NewValue>0)时进入终极形态: 生成剑武器并切换为终极技能组; 标签消失时切回基础技能组并恢复默认武器。
-void AKaTiXiYa::OnUltimateFormChanged(FGameplayTag EventTag, int32 NewValue)
-{
-	if (NewValue>0)
-	{
-		SpawnAttachmentActor(SwordMesh,SwordName);
-		SwitchAbilitySet(UltimateAbilitySet);
 		return;
 	}
-	SwitchAbilitySet(BaseAbilitySet);
-	SpawnAttachmentActor(WeaponMesh,WeaponSocket);
+
+	if (const TSubclassOf<UGameplayEffect>* Effect = BuffEffect.Find(Data_Landed))
+	{
+		PlayerAbilityRuntime->ApplyTrackedEffect(Data_Landed, *Effect);
+	}
+}
+
+// 作用: 运行时组件监听 State.Form.Ultimate 后广播的结果——只负责终极形态/基础形态的武器外观。
+// 技能组的清除、授予和切换由 UPlayerAbilityRuntimeComponent 自己完成。
+void AKaTiXiYa::HandleUltimateVisualChanged(bool bUltimateForm)
+{
+	if (!EquipmentComponent)
+	{
+		return;
+	}
+
+	if (bUltimateForm)
+	{
+		EquipmentComponent->SpawnAttachmentActor(SwordMesh, SwordName);
+	}
+	else
+	{
+		EquipmentComponent->SpawnAttachmentActor(WeaponMesh, WeaponSocket);
+	}
 }
 
 FVector AKaTiXiYa::GetAttackDirection() const
@@ -454,28 +368,6 @@ void AKaTiXiYa::FaceAttackDirection(bool bInstant)
 	}
 }
 
-// Called every frame
-// 作用: 每帧将相机弹簧臂长度向目标长度(TargetLength, 滚轮缩放/终极技设置的目标)以速率5平滑插值, 实现相机缩放的平滑过渡。
-// =====================================================================================
-void AKaTiXiYa::Tick(float DeltaTime)
-{
-	Super::Tick(DeltaTime);
-
-	
-	if (SpringArmComponent)
-	{
-		if (!FMath::IsNearlyEqual(SpringArmComponent->TargetArmLength, TargetLength, 0.1f))
-		{
-			SpringArmComponent->TargetArmLength = FMath::FInterpTo(
-			SpringArmComponent->TargetArmLength, 
-			TargetLength, 
-			DeltaTime, 
-			5.f );
-		}
-	}
-	
-}
-
 // Called to bind functionality to input
 // 作用: 绑定增强输入——将各InputAction(移动/视角/冲刺/行走/滚轮/跳跃/攻击/技能/终极)按事件类型(Triggered/Started/Completed)绑到对应处理函数。
 void AKaTiXiYa::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -515,7 +407,10 @@ void AKaTiXiYa::PossessedBy(AController* NewController)
 	{
 		AbilitySystemComponent->InitAbilityActorInfo(this,this);
 		
-		SwitchAbilitySet(BaseAbilitySet);
+		if (PlayerAbilityRuntime)
+		{
+			PlayerAbilityRuntime->SwitchAbilitySet(BaseAbilitySet);
+		}
 	}
 	
 }
@@ -544,37 +439,24 @@ void AKaTiXiYa::OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 
 	if (GetCharacterMovement()->MovementMode == MOVE_Falling)
 	{
 		//销毁Flying
-		if (AbilitySystemComponent->HasMatchingGameplayTag(Data_FlyingTag))
+		if (PlayerAbilityRuntime && PlayerAbilityRuntime->HasTag(Data_Flying))
 		{
-			if (FlingHandle.IsValid())
-			{
-				AbilitySystemComponent->RemoveActiveGameplayEffect(FlingHandle);
-				FlingHandle.Invalidate();
-			}
+			PlayerAbilityRuntime->RemoveTrackedEffect(Data_Flying);
 		}
 		
-		if (!AbilitySystemComponent->HasMatchingGameplayTag(Data_FallingTag))
+		if (PlayerAbilityRuntime && !PlayerAbilityRuntime->HasTag(Data_Falling))
 		{
-			if (BuffEffect.Find(Data_FallingTag))
+			if (const TSubclassOf<UGameplayEffect>* Effect = BuffEffect.Find(Data_Falling))
 			{
-				FGameplayEffectContextHandle ContextHandle= AbilitySystemComponent->MakeEffectContext();
-				FGameplayEffectSpecHandle SpecHandle= AbilitySystemComponent->MakeOutgoingSpec(BuffEffect[Data_FallingTag],1.f,ContextHandle);
-				if (SpecHandle.IsValid())
-				{
-					FallingHandle= AbilitySystemComponent->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
-				}
+				PlayerAbilityRuntime->ApplyTrackedEffect(Data_Falling, *Effect);
 			}
 		}
 		
 		LandedTime = GetWorld()->GetTimeSeconds();
 		
-		if (AbilitySystemComponent->HasMatchingGameplayTag(Data_LandedTag))
+		if (PlayerAbilityRuntime && PlayerAbilityRuntime->HasTag(Data_Landed))
 		{
-			if (LandedHandle.IsValid())
-			{
-				AbilitySystemComponent->RemoveActiveGameplayEffect(LandedHandle);
-				LandedHandle.Invalidate();
-			}
+			PlayerAbilityRuntime->RemoveTrackedEffect(Data_Landed);
 		}
 		
 	}
@@ -582,7 +464,7 @@ void AKaTiXiYa::OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 
 	//从掉落到落地
 	if (PreviousMovementMode== MOVE_Falling && (GetCharacterMovement()->MovementMode == MOVE_Walking|| GetCharacterMovement()->MovementMode == MOVE_NavWalking))
 	{
-		InterruptAnimation(Ability_DoubleJumpTag);
+		InterruptAnimation(Ability_DoubleJump);
 		Data_LandedEvent();
 		LandedEvent();
 	}
@@ -591,22 +473,17 @@ void AKaTiXiYa::OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 
 	if (GetCharacterMovement()->MovementMode == MOVE_Flying)
 	{
 		
-		if (!AbilitySystemComponent->HasMatchingGameplayTag(Data_FlyingTag))
+		if (PlayerAbilityRuntime && !PlayerAbilityRuntime->HasTag(Data_Flying))
 		{
-			if (BuffEffect.Find(Data_FlyingTag))
+			if (const TSubclassOf<UGameplayEffect>* Effect = BuffEffect.Find(Data_Flying))
 			{
-				FGameplayEffectContextHandle ContextHandle= AbilitySystemComponent->MakeEffectContext();
-				FGameplayEffectSpecHandle SpecHandle= AbilitySystemComponent->MakeOutgoingSpec(BuffEffect[Data_FlyingTag],1.f,ContextHandle);
-				if (SpecHandle.IsValid())
-				{
-					FlingHandle= AbilitySystemComponent->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
-				}
+				PlayerAbilityRuntime->ApplyTrackedEffect(Data_Flying, *Effect);
 			}
 		}
 	}
 }
 
-// 作用: 角色销毁/退出游玩时——移除标签事件监听(娃娃切换/终极形态)并销毁挂载的武器Actor, 防止委托悬垂与Actor残留。
+// 作用: 角色销毁/退出游玩时——解除对输入组件和运行时组件委托的绑定，防止回调悬垂。
 void AKaTiXiYa::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (PlayerInputHandler)
@@ -616,15 +493,10 @@ void AKaTiXiYa::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		PlayerInputHandler->OnZoomInputTriggered.RemoveAll(this);
 	}
 	
-	if (AbilitySystemComponent)
+	if (PlayerAbilityRuntime)
 	{
-		AbilitySystemComponent->RegisterGameplayTagEvent(State_Visual_Doll).Remove(DollHandle);
-		AbilitySystemComponent->RegisterGameplayTagEvent(State_Form_UltimateTag).Remove(UltimateFormHandle);
-	}
-	if (AttachmentActor)
-	{
-		AttachmentActor->Destroy();
-		AttachmentActor = nullptr;
+		PlayerAbilityRuntime->OnDollActiveChanged.RemoveAll(this);
+		PlayerAbilityRuntime->OnUltimateFormChanged.RemoveAll(this);
 	}
 	Super::EndPlay(EndPlayReason);
 }

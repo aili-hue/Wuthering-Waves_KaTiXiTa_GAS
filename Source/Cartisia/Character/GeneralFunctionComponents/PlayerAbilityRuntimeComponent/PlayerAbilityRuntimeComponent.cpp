@@ -6,6 +6,11 @@
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
 #include "EnhancedInputComponent.h"
+#include "GameplayEffect.h"
+#include "Cartisia/AbilitySystem/CartisiaGameplayTags.h"
+#include "Cartisia/DataAsset/AbilitySet/DA_AbilitySet.h"
+
+using namespace CartisiaGameplayTags;
 
 // Sets default values for this component's properties
 UPlayerAbilityRuntimeComponent::UPlayerAbilityRuntimeComponent()
@@ -20,7 +25,88 @@ UPlayerAbilityRuntimeComponent::UPlayerAbilityRuntimeComponent()
 void UPlayerAbilityRuntimeComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	
+
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		DollHandle = ASC->RegisterGameplayTagEvent(State_Visual_Doll)
+			.AddUObject(this, &ThisClass::HandleDollTagChanged);
+		UltimateFormHandle = ASC->RegisterGameplayTagEvent(State_Form_Ultimate)
+			.AddUObject(this, &ThisClass::HandleUltimateTagChanged);
+		ActiveEffectRemovedHandle = ASC->OnAnyGameplayEffectRemovedDelegate()
+			.AddUObject(this, &ThisClass::HandleActiveEffectRemoved);
+	}
+}
+
+void UPlayerAbilityRuntimeComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		ASC->RegisterGameplayTagEvent(State_Visual_Doll).Remove(DollHandle);
+		ASC->RegisterGameplayTagEvent(State_Form_Ultimate).Remove(UltimateFormHandle);
+		ASC->OnAnyGameplayEffectRemovedDelegate().Remove(ActiveEffectRemovedHandle);
+	}
+
+	DollHandle.Reset();
+	UltimateFormHandle.Reset();
+	ActiveEffectRemovedHandle.Reset();
+	TrackedEffectHandles.Reset();
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void UPlayerAbilityRuntimeComponent::SetAbilitySets(
+	UDA_AbilitySet* InBaseAbilitySet, UDA_AbilitySet* InUltimateAbilitySet)
+{
+	BaseAbilitySet = InBaseAbilitySet;
+	UltimateAbilitySet = InUltimateAbilitySet;
+}
+
+void UPlayerAbilityRuntimeComponent::SwitchAbilitySet(UDA_AbilitySet* NewAbilitySet)
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (!ASC || !NewAbilitySet)
+	{
+		return;
+	}
+
+	for (const FGameplayAbilitySpecHandle& Handle : CurrentAbilityHandles)
+	{
+		ASC->ClearAbility(Handle);
+	}
+	CurrentAbilityHandles.Empty();
+
+	for (const FAbility& Entry : NewAbilitySet->Abilities)
+	{
+		if (Entry.Ability)
+		{
+			// SourceObject 仍然是角色 Actor，而不是这个运行时组件。
+			const FGameplayAbilitySpec Spec(Entry.Ability, 1.f, INDEX_NONE, GetOwner());
+			CurrentAbilityHandles.Add(ASC->GiveAbility(Spec));
+		}
+	}
+}
+
+void UPlayerAbilityRuntimeComponent::HandleDollTagChanged(
+	const FGameplayTag Tag, int32 NewCount)
+{
+	OnDollActiveChanged.Broadcast(NewCount > 0);
+}
+
+void UPlayerAbilityRuntimeComponent::HandleUltimateTagChanged(
+	const FGameplayTag Tag, int32 NewCount)
+{
+	const bool bUltimate = NewCount > 0;
+	if (bUltimate)
+	{
+		// 保持原顺序：进入时先通知外观换成剑，再切换为终极技能组。
+		OnUltimateFormChanged.Broadcast(true);
+		SwitchAbilitySet(UltimateAbilitySet);
+		return;
+	}
+
+	// 退出时先切回基础技能组，再通知外观恢复默认武器。
+	SwitchAbilitySet(BaseAbilitySet);
+	OnUltimateFormChanged.Broadcast(false);
 }
 
 void UPlayerAbilityRuntimeComponent::SetInterruptAbilityTags(const TArray<FGameplayTag>& InTags)
@@ -64,8 +150,7 @@ void UPlayerAbilityRuntimeComponent::InterruptAbility(const FGameplayTag& Abilit
 {
 	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
 	{
-		const FGameplayTag InterruptibleTag = FGameplayTag::RequestGameplayTag(FName("State.Interruptible"));
-		if (ASC->HasMatchingGameplayTag(InterruptibleTag))
+		if (ASC->HasMatchingGameplayTag(State_Interruptible))
 		{
 			FGameplayTagContainer Container;
 			Container.AddTag(AbilityTag);
@@ -153,8 +238,7 @@ void UPlayerAbilityRuntimeComponent::HandleAttackHold(const FInputActionValue& I
     if (CurrentHoldTime >= HeavyAttackThreshold && GetAbilitySystemComponent())
     {
         bHeavyAttackAutoTriggered = true;
-        SendAbilityEvent(
-            FGameplayTag::RequestGameplayTag(FName("Ability.Fight.HeavyBlow")));
+        SendAbilityEvent(Ability_Fight_HeavyBlow);
     }
 }
 
@@ -162,36 +246,25 @@ void UPlayerAbilityRuntimeComponent::HandleAttackReleased(const FInputActionValu
 {
     if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
     {
-        const FGameplayTag DataAttack =
-            FGameplayTag::RequestGameplayTag(FName("Data.Attack"));
-        const FGameplayTag Continuous =
-            FGameplayTag::RequestGameplayTag(FName("State.ContinuousInterruption"));
-        const FGameplayTag DataStopGA =
-            FGameplayTag::RequestGameplayTag(FName("Data.StopGA"));
-        const FGameplayTag NormalAttack =
-            FGameplayTag::RequestGameplayTag(FName("Ability.Fight.NormalAttack"));
-        const FGameplayTag EventAttack =
-            FGameplayTag::RequestGameplayTag(FName("Event.Attack"));
-
-        if (ASC->HasMatchingGameplayTag(DataAttack))
+        if (ASC->HasMatchingGameplayTag(Data_Attack))
         {
-            if (ASC->HasMatchingGameplayTag(Continuous))
+            if (ASC->HasMatchingGameplayTag(State_ContinuousInterruption))
             {
-                SendAbilityEvent(EventAttack);
+                SendAbilityEvent(Event_Attack);
                 return;
             }
 
-            if (ASC->HasMatchingGameplayTag(DataStopGA))
+            if (ASC->HasMatchingGameplayTag(Data_StopGA))
             {
                 FGameplayTagContainer Container;
-                Container.AddTag(NormalAttack);
+                Container.AddTag(Ability_Fight_NormalAttack);
                 ASC->CancelAbilities(&Container);
             }
         }
 
         if (!bHeavyAttackAutoTriggered)
         {
-            SendAbilityEvent(NormalAttack);
+            SendAbilityEvent(Ability_Fight_NormalAttack);
         }
     }
 
@@ -205,21 +278,15 @@ void UPlayerAbilityRuntimeComponent::HandleSprintInput(const FInputActionValue& 
     UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
     if (!ASC) return;
 
-    const FGameplayTag MovingTag =
-        FGameplayTag::RequestGameplayTag(FName("Data.Moving"));
-
     const float Magnitude =
-        ASC->HasMatchingGameplayTag(MovingTag) ? 1.f : 0.f;
+        ASC->HasMatchingGameplayTag(Data_Moving) ? 1.f : 0.f;
 
-    const FGameplayTag SprintTag =
-        FGameplayTag::RequestGameplayTag(FName("Ability.Sprint"));
-
-    SendAbilityEvent(SprintTag, Magnitude);
+    SendAbilityEvent(Ability_Sprint, Magnitude);
 }
 
 void UPlayerAbilityRuntimeComponent::HandleWalkInput(const FInputActionValue& InputEvent)
 {
-    SendAbilityEvent(FGameplayTag::RequestGameplayTag(FName("Ability.Walk")));
+    SendAbilityEvent(Ability_Walk);
 }
 
 void UPlayerAbilityRuntimeComponent::HandleJumpInput(const FInputActionValue& InputEvent)
@@ -227,10 +294,7 @@ void UPlayerAbilityRuntimeComponent::HandleJumpInput(const FInputActionValue& In
     UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
     if (!ASC) return;
 
-    const FGameplayTag JumpBlockTag =
-        FGameplayTag::RequestGameplayTag(FName("Data.Jump"));
-
-    if (ASC->HasMatchingGameplayTag(JumpBlockTag))
+    if (ASC->HasMatchingGameplayTag(Data_Jump))
     {
         return;
     }
@@ -240,15 +304,117 @@ void UPlayerAbilityRuntimeComponent::HandleJumpInput(const FInputActionValue& In
         InterruptAbility(Tag);
     }
 
-    SendAbilityEvent(FGameplayTag::RequestGameplayTag(FName("Ability.Jump")));
+    SendAbilityEvent(Ability_Jump);
 }
 
 void UPlayerAbilityRuntimeComponent::HandleSkillInput(const FInputActionValue& InputEvent)
 {
-    SendAbilityEvent(FGameplayTag::RequestGameplayTag(FName("Ability.Skill")));
+    SendAbilityEvent(Ability_Skill);
 }
 
 void UPlayerAbilityRuntimeComponent::HandleUltimateInput(const FInputActionValue& InputEvent)
 {
-    SendAbilityEvent(FGameplayTag::RequestGameplayTag(FName("Ability.Ultimate")));
+    SendAbilityEvent(Ability_Ultimate);
+}
+
+FActiveGameplayEffectHandle UPlayerAbilityRuntimeComponent::ApplyGameplayEffect(
+    TSubclassOf<UGameplayEffect> EffectClass, float Level) const
+{
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+    if (!ASC || !EffectClass)
+    {
+        return FActiveGameplayEffectHandle();
+    }
+
+    FGameplayEffectContextHandle ContextHandle = ASC->MakeEffectContext();
+    FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(EffectClass, Level, ContextHandle);
+
+    if (!SpecHandle.IsValid())
+    {
+        return FActiveGameplayEffectHandle();
+    }
+
+    return ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+}
+
+void UPlayerAbilityRuntimeComponent::RemoveGameplayEffect(
+    FActiveGameplayEffectHandle& Handle) const
+{
+    if (!Handle.IsValid())
+    {
+        return;
+    }
+
+    if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+    {
+        ASC->RemoveActiveGameplayEffect(Handle);
+    }
+
+    Handle.Invalidate();
+}
+
+bool UPlayerAbilityRuntimeComponent::HasTag(const FGameplayTag& Tag) const
+{
+    const UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+    return ASC && ASC->HasMatchingGameplayTag(Tag);
+}
+
+void UPlayerAbilityRuntimeComponent::ApplyTrackedEffect(
+    const FGameplayTag& BuffTag,
+    TSubclassOf<UGameplayEffect> EffectClass)
+{
+    if (!BuffTag.IsValid() || !EffectClass)
+    {
+        return;
+    }
+
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+    if (!ASC)
+    {
+        return;
+    }
+
+    // 同一个 BuffTag 只保留一个由本组件追踪的效果。
+    // Map 里有记录但效果已经失效时先清掉旧记录；仍有效则直接返回，避免重复叠加。
+    if (FActiveGameplayEffectHandle* ExistingHandle = TrackedEffectHandles.Find(BuffTag))
+    {
+        if (ExistingHandle->IsValid() && ASC->GetActiveGameplayEffect(*ExistingHandle))
+        {
+            return;
+        }
+        TrackedEffectHandles.Remove(BuffTag);
+    }
+
+    const FActiveGameplayEffectHandle Handle = ApplyGameplayEffect(EffectClass, 1.f);
+    if (!Handle.IsValid())
+    {
+        return;
+    }
+
+    TrackedEffectHandles.Add(BuffTag, Handle);
+}
+
+void UPlayerAbilityRuntimeComponent::RemoveTrackedEffect(
+    const FGameplayTag& BuffTag)
+{
+    FActiveGameplayEffectHandle Handle;
+    if (!TrackedEffectHandles.RemoveAndCopyValue(BuffTag, Handle))
+    {
+        return;
+    }
+
+    // 先移出 Map 再移除效果，避免移除回调触发时重入修改 Map。
+    RemoveGameplayEffect(Handle);
+}
+
+void UPlayerAbilityRuntimeComponent::HandleActiveEffectRemoved(
+    const FActiveGameplayEffect& RemovedEffect)
+{
+    for (auto It = TrackedEffectHandles.CreateIterator(); It; ++It)
+    {
+        if (It.Value() == RemovedEffect.Handle)
+        {
+            It.RemoveCurrent();
+        }
+    }
 }

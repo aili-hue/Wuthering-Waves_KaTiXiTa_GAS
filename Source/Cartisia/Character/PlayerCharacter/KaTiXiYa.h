@@ -5,11 +5,9 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "AbilitySystemInterface.h"
-#include "ActiveGameplayEffectHandle.h"
 #include "GameplayTagContainer.h"
 #include "KaTiXiYa.generated.h"
 
-struct FGameplayAbilitySpecHandle;
 class UDA_AbilitySet;
 class UGameplayEffect;
 struct FGameplayTag;
@@ -23,6 +21,8 @@ class UInputMappingContext;
 class UAbilitySystemComponent;
 class UPlayerInputHandlerComponent;
 class UPlayerAbilityRuntimeComponent;
+class UCharacterEquipmentComponent;
+class UCharacterCameraComponent;
 
 UENUM(BlueprintType)
 enum class ELandedEnum :uint8
@@ -47,6 +47,14 @@ public:
 	//基础移动组件
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
 	TObjectPtr<UPlayerInputHandlerComponent> PlayerInputHandler;
+	
+	//外观与挂载装备组件
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<UCharacterEquipmentComponent> EquipmentComponent;
+	
+	//第三人称相机控制组件
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
+	TObjectPtr<UCharacterCameraComponent> CameraController;
 	
 	//能力注册组件
 	UPROPERTY(VisibleAnywhere,BlueprintReadOnly, Category="PlayerAbilityRuntimeComponent")
@@ -78,21 +86,11 @@ protected:
 	UPROPERTY(EditAnywhere)
 	TSubclassOf<AActor>SwordMesh;
 	
-	UPROPERTY()
-	TObjectPtr<AActor>AttachmentActor;
-
-	//SetWeaponHidden 用：隐藏前的可见性快照，恢复时按原状态还回去
-	bool bWeaponHiddenCacheValid = false;
-	bool bSkeletalMeshVisibleCache = false;
-	
 	UPROPERTY(EditAnywhere,Category="MeshName")
 	FName WeaponSocket;
 	
 	UPROPERTY(EditAnywhere,Category="MeshName")
 	FName SwordName;
-	
-	//生成并挂载武器Actor(角色附带武器/剑的生成入口)
-	void SpawnAttachmentActor(TSubclassOf<AActor> WeaponMeshs,FName SocketName);
 	
 	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Mesh")
 	TObjectPtr<USkeletalMeshComponent> DollMesh;
@@ -102,15 +100,6 @@ protected:
 	
 	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Camera")
 	TObjectPtr<UCameraComponent> CameraComponent;
-	
-	UPROPERTY(EditAnywhere,Category="SpringArm")
-	float DefaultLength= 150.f;
-	
-	UPROPERTY(EditAnywhere,Category="SpringArm")
-	float TargetLength= 150.f;
-	
-	UPROPERTY(EditAnywhere,Category="SpringArm")
-	float MaxTargetLength= 500.f;
 	
 	//Input
 	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="InputMappingContext")
@@ -180,33 +169,6 @@ protected:
 	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Attributes")
 	TObjectPtr<UPlayerAttributes>PlayerAttributes;
 	
-	//GameplayTag
-	
-	//Ability
-	FGameplayTag Ability_SprintTag= FGameplayTag::RequestGameplayTag(FName("Ability.Sprint"));
-	FGameplayTag Ability_StopWalkingTag= FGameplayTag::RequestGameplayTag(FName("Ability.StopWalking"));
-	FGameplayTag Ability_WalkTag= FGameplayTag::RequestGameplayTag(FName("Ability.Walk"));
-	FGameplayTag Ability_Jump= FGameplayTag::RequestGameplayTag(FName("Ability.Jump"));
-	FGameplayTag Ability_LandedTag= FGameplayTag::RequestGameplayTag(FName("Ability.Landed"));
-	FGameplayTag Ability_DoubleJumpTag=FGameplayTag::RequestGameplayTag(FName("Ability.DoubleJump"));
-	FGameplayTag Ability_SkillTag= FGameplayTag::RequestGameplayTag(FName("Ability.Skill"));
-	FGameplayTag Ability_UltimateTag= FGameplayTag::RequestGameplayTag(FName("Ability.Ultimate"));
-	FGameplayTag Ability_SpecialMoveContinuationTag= FGameplayTag::RequestGameplayTag(FName("Ability.SpecialMoveContinuation"));
-	
-	//Ability_Fight
-	FGameplayTag Ability_Fight_NormalAttack= FGameplayTag::RequestGameplayTag(FName("Ability.Fight.NormalAttack"));
-	FGameplayTag Ability_Fight_HeavyBlow= FGameplayTag::RequestGameplayTag(FName("Ability.Fight.HeavyBlow"));
-	
-	//Data
-	FGameplayTag Data_StopTag= FGameplayTag::RequestGameplayTag(FName("Data.Stop"));
-	FGameplayTag Data_LandedTag= FGameplayTag::RequestGameplayTag(FName("Data.Landed"));
-	FGameplayTag Data_FallingTag= FGameplayTag::RequestGameplayTag(FName("Data.Airborne.Falling"));
-	FGameplayTag Data_MovingTag= FGameplayTag::RequestGameplayTag(FName("Data.Moving"));
-	FGameplayTag Data_AttackTag= FGameplayTag::RequestGameplayTag(FName("Data.Attack"));
-	FGameplayTag Data_StopGATag= FGameplayTag::RequestGameplayTag(FName("Data.StopGA"));
-	FGameplayTag Data_JumpTag= FGameplayTag::RequestGameplayTag(FName("Data.Jump"));
-	FGameplayTag Data_FlyingTag= FGameplayTag::RequestGameplayTag(FName("Data.Airborne.Flying"));
-	
 	//InterruptAnimation
 	
 	UPROPERTY(EditAnywhere,Category="CancelSkill_AbilityTag")
@@ -214,26 +176,6 @@ protected:
 	
 	//Stop_GE_Buff
 	void SpeedSwitching();
-	
-	//State
-	
-	//常规移动打断
-	FGameplayTag State_InterruptibleTag= FGameplayTag::RequestGameplayTag(FName("State.Interruptible"));
-	//连招打断
-	FGameplayTag State_ContinuousInterruption=FGameplayTag::RequestGameplayTag(FName("State.ContinuousInterruption"));
-	//切换模型
-	FGameplayTag State_Visual_Doll=FGameplayTag::RequestGameplayTag(FName("State.Visual.Doll"));
-	//变身
-	FGameplayTag State_Form_UltimateTag= FGameplayTag::RequestGameplayTag(FName("State.Form.Ultimate"));
-	
-	UFUNCTION()
-	void DollEvent(FGameplayTag EventTag,int32 Number);
-	
-	FDelegateHandle DollHandle;
-	
-	//Event
-	FGameplayTag Event_AbilityJumpTag= FGameplayTag::RequestGameplayTag(FName("Event.EndAbilityJump"));
-	FGameplayTag Event_Attack= FGameplayTag::RequestGameplayTag(FName("Event.Attack"));
 	
 	//用于打断当前GA
 	UFUNCTION(BlueprintCallable,Category="Animation")
@@ -243,22 +185,12 @@ protected:
 	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="GameplayEffect")
 	TMap<FGameplayTag,TSubclassOf<UGameplayEffect>> BuffEffect;
 	
-	//FActiveGameplayEffectHandle
-	
 	//授予落地Buff(Data.Landed对应GE, 落地后生效的状态效果)
 	void Data_LandedEvent();
-	
-	UPROPERTY()
-	FActiveGameplayEffectHandle LandedHandle;
-	
-	UPROPERTY()
-	FActiveGameplayEffectHandle FallingHandle;
-	
-	UPROPERTY()
-	FActiveGameplayEffectHandle FlingHandle;
-	
-	UPROPERTY()
-	FActiveGameplayEffectHandle MovingHandle;
+
+	// 运行时标签事件的表现适配：只更新模型/武器外观。
+	void HandleDollActiveChanged(bool bDollActive);
+	void HandleUltimateVisualChanged(bool bUltimateForm);
 	
 	// Landing Time
 	
@@ -280,17 +212,6 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "AbilitySet")
 	TObjectPtr<UDA_AbilitySet> UltimateAbilitySet;
 
-	// 切换技能组
-	void SwitchAbilitySet(UDA_AbilitySet* NewAbilitySet);
-	
-	// 记录当前已授予的技能 Handle，用于下次切换时回收
-	TArray<FGameplayAbilitySpecHandle> CurrentAbilityHandles;
-	
-	UFUNCTION()
-	void OnUltimateFormChanged(FGameplayTag EventTag,int32 NewValue);
-	
-	FDelegateHandle UltimateFormHandle;
-	
 public:
 	//角色战斗转向
 	UFUNCTION(BlueprintPure, Category="Combat")
@@ -300,9 +221,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Combat")
 	void FaceAttackDirection(bool bInstant = true);
 	
-	// Called every frame
-	virtual void Tick(float DeltaTime) override;
-
 	// Called to bind functionality to input
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
