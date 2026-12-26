@@ -23,6 +23,7 @@ class UPlayerInputHandlerComponent;
 class UPlayerAbilityRuntimeComponent;
 class UCharacterEquipmentComponent;
 class UCharacterCameraComponent;
+class UAttackFacingComponent;
 
 UENUM(BlueprintType)
 enum class ELandedEnum :uint8
@@ -59,6 +60,10 @@ public:
 	//能力注册组件
 	UPROPERTY(VisibleAnywhere,BlueprintReadOnly, Category="PlayerAbilityRuntimeComponent")
 	TObjectPtr<UPlayerAbilityRuntimeComponent> PlayerAbilityRuntime;
+	
+	//攻击转向组件
+	UPROPERTY(VisibleAnywhere,BlueprintReadOnly, Category="UAttackFacingComponent")
+	TObjectPtr<UAttackFacingComponent> AttackFacingComponent;
 	
 	//SpringArm
 	UFUNCTION(BlueprintCallable,Category="Camera")
@@ -166,6 +171,7 @@ protected:
 	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Gameplay")
 	TObjectPtr<UAbilitySystemComponent>AbilitySystemComponent;
 	
+	//角色属性
 	UPROPERTY(EditAnywhere,BlueprintReadWrite,Category="Attributes")
 	TObjectPtr<UPlayerAttributes>PlayerAttributes;
 	
@@ -213,14 +219,6 @@ protected:
 	TObjectPtr<UDA_AbilitySet> UltimateAbilitySet;
 
 public:
-	//角色战斗转向
-	UFUNCTION(BlueprintPure, Category="Combat")
-	FVector GetAttackDirection() const;
-	
-	// 正面攻击方向（public：AN_AttackFacing 通知要调）
-	UFUNCTION(BlueprintCallable, Category="Combat")
-	void FaceAttackDirection(bool bInstant = true);
-	
 	// Called to bind functionality to input
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 

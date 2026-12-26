@@ -6,6 +6,8 @@
 #include "GameFramework/Character.h"
 #include "Enemy.generated.h"
 
+class UPlayerAttributes;
+
 UCLASS()
 class CARTISIA_API AEnemy : public ACharacter
 {
@@ -14,7 +16,10 @@ class CARTISIA_API AEnemy : public ACharacter
 public:
 	// Sets default values for this character's properties
 	AEnemy();
-
+	
+	UPROPERTY(EditAnywhere,BlueprintReadOnly,DisplayName="PlayerAttributes")
+	TObjectPtr<UPlayerAttributes>PlayerAttributes;
+	
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;

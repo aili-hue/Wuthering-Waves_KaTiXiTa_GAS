@@ -10,6 +10,14 @@
 /**
  * 
  */
+
+UENUM(BlueprintType)
+enum class EGenreEnum : uint8
+{
+	Character,
+	Enemy
+};
+
 UCLASS()
 class CARTISIA_API UPlayerAttributes : public UAttributeSet
 {
@@ -17,6 +25,9 @@ class CARTISIA_API UPlayerAttributes : public UAttributeSet
 	
 public:
 	UPlayerAttributes();
+	
+	UPROPERTY(EditAnywhere,BlueprintReadWrite)
+	EGenreEnum GenreEnum= EGenreEnum::Enemy;
 	
 	UPROPERTY(EditAnywhere,BlueprintReadWrite)
 	FGameplayAttributeData HP;

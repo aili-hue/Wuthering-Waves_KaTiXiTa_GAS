@@ -10,16 +10,16 @@
 #include "Cartisia/Character/GeneralFunctionComponents/PlayerInputHandlerComponent/PlayerInputHandlerComponent.h"
 #include "Cartisia/Character/GeneralFunctionComponents/CharacterEquipmentComponent/CharacterEquipmentComponent.h"
 #include "Cartisia/Character/GeneralFunctionComponents/CharacterCameraComponent/CharacterCameraComponent.h"
-#include "Cartisia/DataAsset/AbilitySet/DA_AbilitySet.h"
 #include "Cartisia/UI/GraphicsSettingsWidget.h"
 #include "Cartisia/AbilitySystem/CartisiaGameplayTags.h"
+#include "Cartisia/Character/GeneralFunctionComponents/AttackFacingComponent/AttackFacingComponent.h"
 
 using namespace CartisiaGameplayTags;
 
 // Sets default values
 AKaTiXiYa::AKaTiXiYa()
 {
-	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bCanEverTick = false;
 	
 	PlayerInputHandler= CreateDefaultSubobject<UPlayerInputHandlerComponent>(FName("PlayerInputHandler"));
 	
@@ -30,6 +30,8 @@ AKaTiXiYa::AKaTiXiYa()
 	
 	CameraComponent=CreateDefaultSubobject<UCameraComponent>(FName("CameraComponent"));
 	CameraComponent->SetupAttachment(SpringArmComponent);
+	
+	AttackFacingComponent= CreateDefaultSubobject<UAttackFacingComponent>(FName("AttackFacingComponent"));
 	
 	CameraController=CreateDefaultSubobject<UCharacterCameraComponent>(FName("CameraController"));
 	if (CameraController)
@@ -319,52 +321,6 @@ void AKaTiXiYa::HandleUltimateVisualChanged(bool bUltimateForm)
 	else
 	{
 		EquipmentComponent->SpawnAttachmentActor(WeaponMesh, WeaponSocket);
-	}
-}
-
-FVector AKaTiXiYa::GetAttackDirection() const
-{
-	//  索敌目标优先:有锁就打锁的那个
-	/*if (AActor* Target = GetLockOnTarget())
-	{
-		FVector ToTarget = Target->GetActorLocation() - GetActorLocation();
-		ToTarget.Z = 0.f;                      
-		if (!ToTarget.IsNearlyZero(1.f))
-		{
-			return ToTarget.GetSafeNormal();
-		}
-	}*/
-
-	//玩家按了方向就以输入为准
-	FVector InputDir = GetLastMovementInputVector();
-	InputDir.Z= 0.f;
-	if (!InputDir.IsNearlyZero(0.1f))
-	{
-		return InputDir.GetSafeNormal();
-	}
-	
-	//什么都没按，就保持现在的朝向
-	return GetActorForwardVector().GetSafeNormal2D();
-}
-
-void AKaTiXiYa::FaceAttackDirection(bool bInstant)
-{
-	const FVector Dir = GetAttackDirection();
-	if (Dir.IsNearlyZero())
-	{
-		return;  // 方向算不出来就别转，避免转成 0,0,0
-	}
-
-	const FRotator TargetRot(0.f, Dir.Rotation().Yaw, 0.f);   // 获取Input朝向
-
-	if (bInstant)
-	{
-		SetActorRotation(TargetRot);
-	}
-	else
-	{
-		SetActorRotation(FMath::RInterpConstantTo(
-			GetActorRotation(), TargetRot, GetWorld()->GetDeltaSeconds(), 720.f));
 	}
 }
 

@@ -1,12 +1,14 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "AN_AttackFacing.h"
+
+#include "Cartisia/Character/GeneralFunctionComponents/AttackFacingComponent/AttackFacingComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Actor.h"
-#include "Cartisia/Character/PlayerCharacter/KaTiXiYa.h"
+#include "GameFramework/Character.h"
 
 void UAN_AttackFacing::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
-	const FAnimNotifyEventReference& EventReference)
+                              const FAnimNotifyEventReference& EventReference)
 {
 	Super::Notify(MeshComp, Animation, EventReference);
 
@@ -34,9 +36,13 @@ void UAN_AttackFacing::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBas
 		return;
 	}
 
-	if (AKaTiXiYa* Hero = Cast<AKaTiXiYa>(Owner))
+	if (const ACharacter* Hero = Cast<ACharacter>(Owner))
 	{
-		Hero->FaceAttackDirection(bInstant);
+		if (UAttackFacingComponent* AttackFacingComponent= Hero->FindComponentByClass<UAttackFacingComponent>())
+		{
+			AttackFacingComponent->FaceAttackDirection(bInstant);
+		}
+		
 	}
 }
 
