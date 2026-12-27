@@ -18,15 +18,27 @@ public:
 	
 	//角色战斗转向
 	UFUNCTION(BlueprintPure, Category="Combat")
-	FVector GetAttackDirection() const;
+	FVector GetAttackDirection(bool bEnemyInfluence) const;
 	
 	// 正面攻击方向（public：AN_AttackFacing 通知要调）
 	UFUNCTION(BlueprintCallable, Category="Combat")
-	void FaceAttackDirection(bool bInstant = true);
+	void FaceAttackDirection(bool bInstant = true ,bool bEnemyInfluence = true);
 	
 	// 按指定的世界方向转向；只取水平方向，忽略输入里的 Z。
 	UFUNCTION(BlueprintCallable, Category="Combat")
 	void FaceDirection(const FVector& WorldDirection, bool bInstant = true);
+	
+	//范围检测
+	UFUNCTION(BlueprintCallable, Category="Combat")
+	FVector RangeDetection() const;
+	
+	// 圆形检测半径
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Combat|Targeting", meta=(ClampMin="0.0"))
+	float DetectionRadius = 600.f;
+	
+	//目标位置
+	UPROPERTY(EditAnywhere)
+	FVector DestinationLocation= FVector::ZeroVector;
 	
 protected:
 	// Called when the game starts

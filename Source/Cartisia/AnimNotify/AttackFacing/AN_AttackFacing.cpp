@@ -40,7 +40,7 @@ void UAN_AttackFacing::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBas
 	{
 		if (UAttackFacingComponent* AttackFacingComponent= Hero->FindComponentByClass<UAttackFacingComponent>())
 		{
-			AttackFacingComponent->FaceAttackDirection(bInstant);
+			AttackFacingComponent->FaceAttackDirection(bInstant, EnemyInfluence);
 		}
 		
 	}

@@ -3,13 +3,15 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AbilitySystemInterface.h"
 #include "GameFramework/Character.h"
 #include "Enemy.generated.h"
 
+class UAbilitySystemComponent;
 class UPlayerAttributes;
 
 UCLASS()
-class CARTISIA_API AEnemy : public ACharacter
+class CARTISIA_API AEnemy : public ACharacter ,public IAbilitySystemInterface
 {
 	GENERATED_BODY()
 
@@ -19,6 +21,11 @@ public:
 	
 	UPROPERTY(EditAnywhere,BlueprintReadOnly,DisplayName="PlayerAttributes")
 	TObjectPtr<UPlayerAttributes>PlayerAttributes;
+	
+	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
+	
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Ability")
+	TObjectPtr<UAbilitySystemComponent> AbilitySystemComponent;
 	
 protected:
 	// Called when the game starts or when spawned

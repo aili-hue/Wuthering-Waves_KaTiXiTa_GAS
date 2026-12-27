@@ -12,14 +12,25 @@ AEnemy::AEnemy()
 	PrimaryActorTick.bCanEverTick = false;
 
 	PlayerAttributes=CreateDefaultSubobject<UPlayerAttributes>(FName("PlayerAttributes"));
+	AbilitySystemComponent=CreateDefaultSubobject<UAbilitySystemComponent>(FName("AbilitySystemComponent"));
 	
-	
+}
+
+UAbilitySystemComponent* AEnemy::GetAbilitySystemComponent() const
+{
+	if (!AbilitySystemComponent)return nullptr;
+	return AbilitySystemComponent;
 }
 
 // Called when the game starts or when spawned
 void AEnemy::BeginPlay()
 {
 	Super::BeginPlay();
+	
+	if (AbilitySystemComponent)
+	{
+		AbilitySystemComponent->InitAbilityActorInfo(this, this);
+	}
 	
 }
 
@@ -36,4 +47,3 @@ void AEnemy::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
 }
-

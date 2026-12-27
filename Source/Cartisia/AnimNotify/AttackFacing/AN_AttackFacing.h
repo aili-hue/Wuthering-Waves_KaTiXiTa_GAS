@@ -23,6 +23,9 @@ public:
 	UPROPERTY(EditAnywhere, Category="AttackFacing")
 	bool bInstant = true;
 
+	UPROPERTY(EditAnywhere,Category="EnemyInfluence")
+	bool EnemyInfluence = true;
+	
 	virtual void Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation,
 		const FAnimNotifyEventReference& EventReference) override;
 
