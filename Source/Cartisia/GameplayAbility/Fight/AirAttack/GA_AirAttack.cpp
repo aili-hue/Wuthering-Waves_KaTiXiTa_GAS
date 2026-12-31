@@ -6,6 +6,7 @@
 #include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
+#include "Cartisia/Character/GeneralFunctionComponents/AttackDetectionComponent/AttackDetectionComponent.h"
 #include "GameFramework/Character.h"
 
 UGA_AirAttack::UGA_AirAttack()
@@ -16,6 +17,13 @@ UGA_AirAttack::UGA_AirAttack()
 // 作用: 播放空中连招蒙太奇(第CurrentMove段), 完成回调结束能力, 被打断回调走Interrupted(连招中则复位标记)。
 void UGA_AirAttack::PlayMontage(const FAirAttackFightData& FightStruct)
 {
+	if (AActor* Avatar = GetAvatarActorFromActorInfo())
+	{
+		if (UAttackDetectionComponent* AttackDetection = Avatar->FindComponentByClass<UAttackDetectionComponent>())
+		{
+			AttackDetection->SetAttackMagnification(FightStruct.Magnification);
+		}
+	}
 	
 	if (FightStruct.Montage)
 	{
@@ -128,6 +136,14 @@ void UGA_AirAttack::EndAbility(const FGameplayAbilitySpecHandle Handle, const FG
 		{
 			AbilitySystemComponent->RemoveActiveGameplayEffect(ActiveGameplayEffectHandle);
 			ActiveGameplayEffectHandle.Invalidate();
+		}
+	}
+	if (AActor* Avatar = GetAvatarActorFromActorInfo())
+	{
+		if (UAttackDetectionComponent* AttackDetection = Avatar->FindComponentByClass<UAttackDetectionComponent>())
+		{
+			AttackDetection->EndAttackWindow();
+			AttackDetection->SetAttackMagnification(1.f);
 		}
 	}
 	if (ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo()))

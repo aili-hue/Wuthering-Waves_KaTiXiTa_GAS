@@ -12,6 +12,7 @@
 #include "Cartisia/Character/GeneralFunctionComponents/CharacterCameraComponent/CharacterCameraComponent.h"
 #include "Cartisia/UI/GraphicsSettingsWidget.h"
 #include "Cartisia/AbilitySystem/CartisiaGameplayTags.h"
+#include "Cartisia/Character/GeneralFunctionComponents/AttackDetectionComponent/AttackDetectionComponent.h"
 #include "Cartisia/Character/GeneralFunctionComponents/AttackFacingComponent/AttackFacingComponent.h"
 
 using namespace CartisiaGameplayTags;
@@ -32,6 +33,8 @@ AKaTiXiYa::AKaTiXiYa()
 	CameraComponent->SetupAttachment(SpringArmComponent);
 	
 	AttackFacingComponent= CreateDefaultSubobject<UAttackFacingComponent>(FName("AttackFacingComponent"));
+	
+	AttackDetectionComponent=CreateDefaultSubobject<UAttackDetectionComponent>(FName("AttackDetectionComponent"));
 	
 	CameraController=CreateDefaultSubobject<UCharacterCameraComponent>(FName("CameraController"));
 	if (CameraController)

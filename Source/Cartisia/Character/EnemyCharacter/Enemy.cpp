@@ -4,6 +4,8 @@
 #include "Enemy.h"
 
 #include "Cartisia/AttributeSet/PlayerAttributes.h"
+#include "Cartisia/Character/GeneralFunctionComponents/HealthBar/EnemyHealthBarComponent.h"
+#include "Components/CapsuleComponent.h"
 
 // Sets default values
 AEnemy::AEnemy()
@@ -13,6 +15,9 @@ AEnemy::AEnemy()
 
 	PlayerAttributes=CreateDefaultSubobject<UPlayerAttributes>(FName("PlayerAttributes"));
 	AbilitySystemComponent=CreateDefaultSubobject<UAbilitySystemComponent>(FName("AbilitySystemComponent"));
+
+	HealthBarComponent = CreateDefaultSubobject<UEnemyHealthBarComponent>(FName("HealthBarComponent"));
+	HealthBarComponent->SetupAttachment(GetCapsuleComponent());
 	
 }
 
@@ -30,6 +35,10 @@ void AEnemy::BeginPlay()
 	if (AbilitySystemComponent)
 	{
 		AbilitySystemComponent->InitAbilityActorInfo(this, this);
+	}
+	if (HealthBarComponent)
+	{
+		HealthBarComponent->InitializeHealthBar();
 	}
 	
 }

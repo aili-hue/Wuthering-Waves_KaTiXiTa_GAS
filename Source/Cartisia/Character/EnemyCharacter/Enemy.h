@@ -9,6 +9,7 @@
 
 class UAbilitySystemComponent;
 class UPlayerAttributes;
+class UEnemyHealthBarComponent;
 
 UCLASS()
 class CARTISIA_API AEnemy : public ACharacter ,public IAbilitySystemInterface
@@ -26,6 +27,9 @@ public:
 	
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Ability")
 	TObjectPtr<UAbilitySystemComponent> AbilitySystemComponent;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="UI")
+	TObjectPtr<UEnemyHealthBarComponent> HealthBarComponent;
 	
 protected:
 	// Called when the game starts or when spawned

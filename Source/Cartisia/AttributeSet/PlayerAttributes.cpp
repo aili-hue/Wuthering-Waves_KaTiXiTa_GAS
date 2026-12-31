@@ -19,6 +19,14 @@ UPlayerAttributes::UPlayerAttributes()
 void UPlayerAttributes::PostGameplayEffectExecute(const struct FGameplayEffectModCallbackData& Data)
 {
 	Super::PostGameplayEffectExecute(Data);
+
+	UE_LOG(LogTemp, Warning,
+		TEXT("[GAS][%s] GE执行 | 属性=%s | Magnitude=%.2f | 当前HP=%.2f / %.2f"),
+		*GetNameSafe(GetOwningActor()),
+		*Data.EvaluatedData.Attribute.GetName(),
+		Data.EvaluatedData.Magnitude,
+		GetHP(),
+		GetMaxHP());
 	
 	if (Data.EvaluatedData.Attribute== GetHPAttribute())
 	{
@@ -49,11 +57,21 @@ void UPlayerAttributes::PreAttributeChange(const FGameplayAttribute& Attribute, 
 void UPlayerAttributes::PostAttributeChange(const FGameplayAttribute& Attribute, float OldValue, float NewValue)
 {
 	Super::PostAttributeChange(Attribute, OldValue, NewValue);
+
+	if (Attribute == GetHPAttribute() || Attribute == GetMaxHPAttribute())
+	{
+		UE_LOG(LogTemp, Warning,
+			TEXT("[GAS][%s] %s变化 | %.2f -> %.2f | 当前HP=%.2f / %.2f"),
+			*GetNameSafe(GetOwningActor()),
+			*Attribute.GetName(),
+			OldValue,
+			NewValue,
+			GetHP(),
+			GetMaxHP());
+	}
 	
 	if (Attribute==GetHPAttribute())
 	{
-		SetHP(FMath::Clamp(GetHP(),0.f,GetMaxHP()));
-		
 		if (GetHP()<=0.f)
 		{
 			UE_LOG(LogTemp,Error,TEXT("死亡"));

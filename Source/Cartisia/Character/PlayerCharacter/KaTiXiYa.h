@@ -24,6 +24,7 @@ class UPlayerAbilityRuntimeComponent;
 class UCharacterEquipmentComponent;
 class UCharacterCameraComponent;
 class UAttackFacingComponent;
+class UAttackDetectionComponent;
 
 UENUM(BlueprintType)
 enum class ELandedEnum :uint8
@@ -69,6 +70,10 @@ public:
 	UFUNCTION(BlueprintCallable,Category="Camera")
 	void SetCameraArmLength(float NewArmLength);
 
+	//攻击检测组件
+	UPROPERTY(VisibleAnywhere,Category="AttackDetectionComponent")
+	TObjectPtr<UAttackDetectionComponent>AttackDetectionComponent;
+	
 	//变身/大招期间隐藏或恢复身上的武器（挂载的武器 Actor + 自带的剑组件）
 	UFUNCTION(BlueprintCallable,Category="Mesh")
 	void SetWeaponHidden(bool bInHidden);

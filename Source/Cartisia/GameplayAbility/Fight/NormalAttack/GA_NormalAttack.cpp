@@ -6,6 +6,7 @@
 #include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
+#include "Cartisia/Character/GeneralFunctionComponents/AttackDetectionComponent/AttackDetectionComponent.h"
 #include "GameFramework/Character.h"
 
 UGA_NormalAttack::UGA_NormalAttack()
@@ -16,6 +17,14 @@ UGA_NormalAttack::UGA_NormalAttack()
 // 作用: 播放一段普攻连招蒙太奇(第CurrentMove段), 并监听其完成/被打断回调以决定结束能力或进入下一段。
 void UGA_NormalAttack::PlayMontage(const FAirAttackFight& FightStruct)
 {
+	if (AActor* Avatar = GetAvatarActorFromActorInfo())
+	{
+		if (UAttackDetectionComponent* AttackDetection = Avatar->FindComponentByClass<UAttackDetectionComponent>())
+		{
+			AttackDetection->SetAttackMagnification(FightStruct.Magnification);
+		}
+	}
+
 	if (FightStruct.Montage)
 	{
 		if (UAbilityTask_PlayMontageAndWait* PlayMontageAndWait= UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this,NAME_None,FightStruct.Montage,1.f,NAME_None))
@@ -139,6 +148,14 @@ void UGA_NormalAttack::EndAbility(const FGameplayAbilitySpecHandle Handle, const
 		{
 			AbilitySystemComponent->RemoveActiveGameplayEffect(ActiveGameplayEffectHandle);
 			ActiveGameplayEffectHandle.Invalidate();
+		}
+	}
+	if (AActor* Avatar = GetAvatarActorFromActorInfo())
+	{
+		if (UAttackDetectionComponent* AttackDetection = Avatar->FindComponentByClass<UAttackDetectionComponent>())
+		{
+			AttackDetection->EndAttackWindow();
+			AttackDetection->SetAttackMagnification(1.f);
 		}
 	}
 	if (ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo()))

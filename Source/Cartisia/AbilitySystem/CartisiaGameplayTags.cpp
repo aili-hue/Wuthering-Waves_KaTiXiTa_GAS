@@ -29,6 +29,7 @@ namespace CartisiaGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG(Data_StopGA, "Data.StopGA");
 	UE_DEFINE_GAMEPLAY_TAG(Data_Jump, "Data.Jump");
 	UE_DEFINE_GAMEPLAY_TAG(Data_Flying, "Data.Airborne.Flying");
+	UE_DEFINE_GAMEPLAY_TAG(Data_Damage, "Data.Damage");
 
 	// Event
 	UE_DEFINE_GAMEPLAY_TAG(Event_EndAbilityJump, "Event.EndAbilityJump");
